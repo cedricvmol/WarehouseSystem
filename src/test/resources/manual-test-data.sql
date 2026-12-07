@@ -1,5 +1,5 @@
 -- =====================================================================
--- Seed data for MANUAL tests (Testiny) against warehouse.db
+-- Seed data for MANUAL tests (docs/manual-tests/) against warehouse.db
 -- =====================================================================
 -- Usage: open warehouse.db in DBeaver, open this file in a SQL editor
 --        and run it as a script (Alt+X). Start the app once first, so
@@ -8,9 +8,8 @@
 -- Safe to re-run: INSERT OR IGNORE skips rows whose ID already exists,
 -- existing data is never changed or deleted.
 --
--- Covers test run TR-1 "Iteration 2 – Acceptance" (TC-1 … TC-18) and
--- TC-19 / TC-20 (KAN-87) and the KAN-95 list cases. Add new base data here when new test cases
--- need it.
+-- Base data for the manual cases in docs/manual-tests/. Add new base data
+-- here when new test cases need it.
 -- =====================================================================
 
 -- Suppliers

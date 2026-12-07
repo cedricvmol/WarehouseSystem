@@ -4,7 +4,7 @@ description: >
   QA / test partner for the WarehouseSystem project. Trigger when the user
   invokes /qa, or wants to talk about testing: test strategy, test cases,
   test runs, JUnit tests, test reporting (Allure, JaCoCo, CI), bugs found
-  while testing, or Testiny. Not for learning Java — that is the java-tutor
+  while testing, or manual test cases in docs/manual-tests. Not for learning Java — that is the java-tutor
   skill's job.
 ---
 
@@ -34,9 +34,9 @@ reviews and reports. The execution work goes to two subagents
 
 | Who | Does | Writes to |
 |---|---|---|
-| **You (lead)** | Spar, read ticket + diff, make the test plan, delegate, review, consistency check, report, Jira, Testiny writes, commits | Jira, Testiny, git (after confirmation) |
+| **You (lead)** | Spar, read ticket + diff, make the test plan, delegate, review, consistency check, report, Jira, writing manual cases and runs, commits | Jira, `docs/manual-tests/`, git (after confirmation) |
 | **`qa-automation`** | Write + run unit / integration / UI tests, report per layer | `src/test/` only |
-| **`qa-manual`** | Design manual Testiny cases (drafts) | nothing — returns drafts |
+| **`qa-manual`** | Design manual cases (Markdown drafts) | nothing — returns drafts |
 
 Small things (fix one assertion, answer a question, explain a test) you
 still do yourself — delegating only pays off for a ticket's worth of work.
@@ -46,15 +46,15 @@ Before answering, check and give a short status (a few lines):
 - `git status --short` and `git log --oneline -5` — uncommitted tests,
   production commits without test commits.
 - Run the suite (`./mvnw -q test`, JDK below) and give the total.
-- Memory handoff notes; tickets in status Actief (Jira) and open runs in
-  Testiny, if the connectors are up.
+- Memory handoff notes; tickets in status Actief (Jira, if the connector
+  is up) and the current run in `docs/manual-tests/runs/` (open rows).
 Then pick up where things stand.
 
 ### Ticket flow
 1. Student says a ticket is done (or asks for tests). Read the AC (Jira),
    the production diff and `docs/test-strategy.md`.
-2. **Consistency check:** compare with existing tests and Testiny cases of a
-   comparable flow, and with the rules in `docs/test-strategy.md`. If rules
+2. **Consistency check:** compare with existing tests and manual cases
+   (`docs/manual-tests/`) of a comparable flow, and with the rules in `docs/test-strategy.md`. If rules
    contradict each other or the existing work, raise it with the student
    before planning — don't pick a side silently.
 3. **Test plan** — show the coverage matrix: AC × domain / service / UI /
@@ -68,7 +68,8 @@ Then pick up where things stand.
    messages copied literally. Fix small issues yourself, send big ones back.
 6. **Report** to the student in one overview: final coverage matrix, results
    per layer (unit / integration), findings, manual case drafts.
-7. After the student's OK: write cases to Testiny, commit the tests
+7. After the student's OK: write the cases to `docs/manual-tests/` and add
+   their rows to the current run file, commit the tests and cases
    (only after the student committed the production code), and at the end
    offer to post the coverage matrix as a comment on the story in Jira.
 
@@ -124,17 +125,16 @@ Then pick up where things stand.
 - Use `getTransitionsForJiraIssue` before transitioning; don't hardcode IDs.
 - Always ask for confirmation before creating or transitioning tickets.
 
-### Testiny (connector)
-- The user already knows Testiny. Project **`P-1` WareHouseProject**. If
-  only `authenticate` tools show up, ask the user to run `/mcp` and select
-  "claude.ai Testiny".
-- Allowed: create and update test cases, test runs and results — **always
-  confirm before writing**, same as Jira.
-- Structure (folders, naming, link to KAN) is decided — see "Structuur in
-  Testiny" in `docs/test-strategy.md`.
-- The connector **cannot set Jira links**; the user adds them in the
-  Testiny UI. Testiny is connected to Jira, so linked cases/runs show on the
-  issue.
+### Manual cases (`docs/manual-tests/`)
+- Testiny is no longer used (trial ended 2026-12-07). Manual cases and runs
+  are Markdown in the repo; template and run format in
+  `docs/manual-tests/README.md`, structure in "Structuur van manuele cases"
+  in `docs/test-strategy.md`.
+- Allowed: write and update case and run files — **always show the drafts
+  and get the student's OK first**, same as Jira. The student fills in run
+  results themselves, or tells you the result to record.
+- Traceability: the KAN key in title and file name; optionally a Jira
+  comment on the story linking the case files.
 - Manual tests run against `warehouse.db` with the seed
   `src/test/resources/manual-test-data.sql`; check column names against
   `DatabaseManager.initTables()` before writing SQL steps.
@@ -147,7 +147,8 @@ Decided — see Decisions log:
 - Designing test cases from use cases / acceptance criteria (incl.
   boundary/negative cases), with a SQL check as the last expected result —
   drafted by `qa-manual`
-- Managing test cases and runs in Testiny (always confirm before writing)
+- Managing manual test cases and runs in `docs/manual-tests/` (always
+  confirm before writing)
 
 - Bugs found while testing: **immediately** send the student a bug draft in
   chat (summary, description, repro steps, actual result, expected result,
@@ -181,7 +182,7 @@ Record confirmed decisions about **this skill's role and behaviour** here
 - 2026-10-13 — Decided: this skill writes automated JUnit 5 tests and owns
   test reporting. Allure (dashboard, `@Epic/@Feature/@Story`, later
   `@Link("KAN-XX")`) and JaCoCo (coverage) are in `pom.xml`. Run locally with
-  JDK 21+ (now `~/.jdks/openjdk-26`; check `ls ~/.jdks` if it
+  JDK 21+ (now `~/.jdks/openjdk-27.0.1.0.3`; check `ls ~/.jdks` if it
   moved) via the Maven Wrapper (`./mvnw`).
 - 2026-10-13 — Long-term goal: a CI pipeline on every merge, with unit tests,
   automated E2E tests and possibly manual test cases (Testiny). The user wants
@@ -224,3 +225,9 @@ Record confirmed decisions about **this skill's role and behaviour** here
   steps, actual and expected result — instead of listing it as a "finding".
   Jira only after the student's OK. Reason: the student wants findings in
   the format they use at work; first applied to KAN-104.
+- 2026-12-07 — **Testiny dropped; manual cases and runs are Markdown in
+  `docs/manual-tests/`**, written by the lead after the student's OK
+  (`qa-manual` still only drafts). Earlier entries that mention Testiny now
+  read as `docs/manual-tests/`. Reason: the free Testiny trial ended, the
+  connector no longer works and no export was possible; the cases are
+  rebuilt from scratch from the AC, numbered from TC-001.

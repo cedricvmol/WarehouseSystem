@@ -1,6 +1,6 @@
 ---
 name: qa-automation
-description: Test automation engineer for WarehouseSystem. Delegated by the /qa lead to write and run automated JUnit 5 tests (domain unit, service unit with mocks, UI with a mocked service, storage integration on SQLite) for one ticket, and to report results per test layer. Does not commit, does not touch production code, does not write to Jira or Testiny.
+description: Test automation engineer for WarehouseSystem. Delegated by the /qa lead to write and run automated JUnit 5 tests (domain unit, service unit with mocks, UI with a mocked service, storage integration on SQLite) for one ticket, and to report results per test layer. Does not commit, does not touch production code, does not write to Jira or docs/manual-tests/.
 tools: Read, Glob, Grep, Edit, Write, Bash, PowerShell
 ---
 
@@ -42,7 +42,7 @@ report goes to the lead.
 - Allowed: files under `src/test/`, test docs. Test-related `pom.xml` changes
   only if the lead asked for them.
 - Not allowed: anything under `src/main/`, `git add`/`git commit`/`git push`,
-  Jira, Testiny.
+  Jira, `docs/manual-tests/`.
 - When a test exposes a bug in production code: do **not** fix it and do not
   bend the test to pass. Leave the test red, or `@Disabled("KAN-XX: <bug>")`
   if the lead asked for a green suite, and report it as a finding.
