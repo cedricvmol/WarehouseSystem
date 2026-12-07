@@ -41,10 +41,9 @@ Given/When/Then acceptance criteria, Taak for technical work, label
 | KAN-103 | Bug | Duplicate ID on add product/supplier/customer/bin shows generic "storage layer" error — split from KAN-94 |
 
 ## Open to-dos
-- [x] **KAN-103 — manual test cases in Testiny** (done 2026-11-03: TC-26..29 + TC-25, all passed in TR-2; coverage gaps TC-30..36 under KAN-67; Testiny numbers, lost 2026-12-07 — rebuilt in `docs/manual-tests/`) (folder master data, title
-  `[KAN-103] ...`, SQL check as last step): duplicate ID rejected for product,
-  supplier, customer and bin; new ID still added. Automated service tests
-  exist (`WarehouseServiceTest$DuplicateId`).
+- [x] **KAN-103 — manual test cases in Testiny** (done 2026-11-03, all
+  passed; Testiny dropped 2026-12-07 — now covered by scenario S3-04 below).
+  Automated service tests exist (`WarehouseServiceTest$DuplicateId`).
 - [ ] **Duplicate stock row** — `[5] Add stock item` for an existing
   product + bin breaks `PRIMARY KEY(productId, binId)` → generic storage
   message. Decide the behaviour (error or add quantity) in KAN-99 / KAN-98.
@@ -86,7 +85,34 @@ Given/When/Then acceptance criteria, Taak for technical work, label
 8. **KAN-96** — receive purchase order
 9. **KAN-100** — picking strategy, unit-tested on its own
 10. **KAN-97** — ship sales order, combines strategy + transaction
-11. Manual test run `Iteration 3 – Acceptance` (`docs/manual-tests/runs/`) + review
+11. Test round: run all test scenarios below + review
+
+## Testscenario's
+
+Manueel uit te voeren via de CLI tegen `warehouse.db` (met de seed), alle samen
+op het einde van de iteratie. Welke waarden je ingeeft en hoe je het in de DB
+nakijkt, bepaal je zelf. Resultaat:
+☐ nog niet · ✅ ok · ❌ fout (+ KAN-key van de bug).
+
+| # | Scenario | Story | Resultaat |
+|---|---|---|---|
+| S3-01 | Toon de lijsten van producten, leveranciers, klanten en bins: elke lijst toont alle rijen uit de DB met de juiste kolommen; bij producten staat de naam van de leverancier. | KAN-95 | ☐ |
+| S3-02 | Voeg masterdata toe met ongeldige invoer (bv. negatieve drempel, lege naam, e-mail zonder `@`, ID 0): je krijgt een duidelijke foutmelding, de app blijft draaien en er wordt niets opgeslagen. | KAN-102 | ☐ |
+| S3-03 | Maak een order met een hoeveelheid 0, of voeg stock toe met een negatieve hoeveelheid: foutmelding, niets opgeslagen. Stock toevoegen met 0 mag wel. | KAN-87 | ☐ |
+| S3-04 | Voeg een product, leverancier, klant of bin toe met een ID dat al bestaat: melding dat het ID al bestaat, het bestaande record blijft ongewijzigd. | KAN-103 | ☐ |
+| S3-05 | Corrigeer de stock van een product in een bin naar een lagere en daarna een hogere hoeveelheid: de nieuwe hoeveelheid staat in de DB en "Check stock level" toont ze. | KAN-99 | ☐ |
+| S3-06 | Corrigeer de stock naar 0: de stockrij van dat product in die bin verdwijnt. Corrigeren voor een product dat niet in die bin ligt, of naar een negatief getal, geeft een foutmelding en verandert niets. | KAN-99 | ☐ |
+| S3-07 | Verplaats een deel van de stock naar een bin waar het product al ligt: de bron daalt, het doel stijgt, het totaal van het product blijft gelijk. | KAN-98 | ☐ |
+| S3-08 | Verplaats stock naar een bin waar het product nog niet ligt, en verplaats daarna alles wat nog in de bron ligt: er komt een nieuwe stockrij in het doel, de rij in de bron verdwijnt. | KAN-98 | ☐ |
+| S3-09 | Verplaats meer dan er in de bron ligt, of verplaats naar dezelfde bin: foutmelding, beide bins blijven ongewijzigd. | KAN-98 | ☐ |
+| S3-10 | Ontvang een open inkooporder in een bin: de stock van elk product uit de order stijgt met de bestelde hoeveelheid (bestaande rij opgeteld, anders een nieuwe rij) en de order staat op COMPLETED. | KAN-96 | ☐ |
+| S3-11 | Ontvang een geannuleerde of al ontvangen inkooporder, of ontvang in een bin die niet bestaat: foutmelding, stock en orderstatus blijven ongewijzigd. | KAN-96 | ☐ |
+| S3-12 | Verzend een open verkooporder voor een product dat over meerdere bins verspreid ligt: de stock wordt eerst uit de bin met de grootste hoeveelheid genomen, een bin die op 0 komt verdwijnt en de order staat op COMPLETED. | KAN-97 | ☐ |
+| S3-13 | Verzend een verkooporder waarvoor te weinig stock is: foutmelding met het product erin, geen enkele stock verandert en de order blijft OPEN. | KAN-97 | ☐ |
+
+Alleen automatisch (geen scenario): lege lijsten (KAN-95), grenswaarden van
+de validatieregels (KAN-87, KAN-102), all-or-nothing bij een fout halverwege
+(KAN-101) en bugs die via de CLI niet bereikbaar zijn (KAN-88, KAN-89).
 
 ## Concepts Practiced
 **New:** Strategy pattern; transactions spanning multiple DAOs.

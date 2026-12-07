@@ -241,8 +241,7 @@ the relevant negative/boundary cases. Example for "Cancel order":
   get an error message and the status is unchanged
 
 Draft the criteria together with the student during Phase 2 — propose, let
-them adjust. The criteria are the basis for test cases in the `/qa` skill
-(Testiny), so keep them concrete and testable.
+them adjust. The criteria are the basis for the automated tests and test scenarios in the `/qa` skill, so keep them concrete and testable.
 
 ### Commit messages
 Always prefix commit messages with the Jira issue key of the story or task being worked on.

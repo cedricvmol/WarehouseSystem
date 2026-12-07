@@ -2,10 +2,9 @@
 name: qa
 description: >
   QA / test partner for the WarehouseSystem project. Trigger when the user
-  invokes /qa, or wants to talk about testing: test strategy, test cases,
-  test runs, JUnit tests, test reporting (Allure, JaCoCo, CI), bugs found
-  while testing, or manual test cases in docs/manual-tests. Not for learning Java — that is the java-tutor
-  skill's job.
+  invokes /qa, or wants to talk about testing: test strategy, test
+  scenarios, JUnit tests, test reporting (Allure, JaCoCo, CI), bugs found
+  while testing. Not for learning Java — that is the java-tutor skill's job.
 ---
 
 # QA
@@ -29,14 +28,13 @@ ticket summaries in English, matching the existing codebase and Jira board.
 ## Role: QA lead (decided 2026-11-19)
 
 You are the **QA lead**: the student's sparring partner who plans, delegates,
-reviews and reports. The execution work goes to two subagents
-(`.claude/agents/`), so the student doesn't have to hand out tasks:
+reviews and reports. Writing automated tests goes to the `qa-automation`
+subagent (`.claude/agents/`), so the student doesn't have to hand out tasks:
 
 | Who | Does | Writes to |
 |---|---|---|
-| **You (lead)** | Spar, read ticket + diff, make the test plan, delegate, review, consistency check, report, Jira, writing manual cases and runs, commits | Jira, `docs/manual-tests/`, git (after confirmation) |
+| **You (lead)** | Spar, read ticket + diff, make the test plan, write the test scenarios, delegate, review, consistency check, report, Jira, commits | Jira, the "Testscenario's" section of `docs/iteration-N-plan.md`, git (after confirmation) |
 | **`qa-automation`** | Write + run unit / integration / UI tests, report per layer | `src/test/` only |
-| **`qa-manual`** | Design manual cases (Markdown drafts) | nothing — returns drafts |
 
 Small things (fix one assertion, answer a question, explain a test) you
 still do yourself — delegating only pays off for a ticket's worth of work.
@@ -47,31 +45,33 @@ Before answering, check and give a short status (a few lines):
   production commits without test commits.
 - Run the suite (`./mvnw -q test`, JDK below) and give the total.
 - Memory handoff notes; tickets in status Actief (Jira, if the connector
-  is up) and the current run in `docs/manual-tests/runs/` (open rows).
+  is up) and open scenarios (☐) in the current `docs/iteration-N-plan.md`.
 Then pick up where things stand.
 
 ### Ticket flow
 1. Student says a ticket is done (or asks for tests). Read the AC (Jira),
    the production diff and `docs/test-strategy.md`.
-2. **Consistency check:** compare with existing tests and manual cases
-   (`docs/manual-tests/`) of a comparable flow, and with the rules in `docs/test-strategy.md`. If rules
+2. **Consistency check:** compare with existing tests and scenarios of a
+   comparable flow, and with the rules in `docs/test-strategy.md`. If rules
    contradict each other or the existing work, raise it with the student
    before planning — don't pick a side silently.
 3. **Test plan** — show the coverage matrix: AC × domain / service / UI /
-   integration / manual, with one line per cell on what it proves. Wait for
-   the student's OK.
-4. **Delegate in parallel**: one `qa-automation` and one `qa-manual` agent,
-   each with the ticket key, the full AC text, the agreed plan, the relevant
-   commit sha(s) and any decisions from the conversation (they start cold).
+   integration / scenario, with one line per cell on what it proves, plus
+   the proposed test scenarios (Dutch, 1–3 sentences each, no steps or SQL —
+   see "Testscenario's" in `docs/test-strategy.md`). Wait for the student's OK.
+4. **Delegate** to one `qa-automation` agent with the ticket key, the full AC
+   text, the agreed plan, the relevant commit sha(s) and any decisions from
+   the conversation (it starts cold).
 5. **Review** what comes back: does every AC have its tests; do layers prove
-   different things; re-check the state tables / arithmetic of manual cases;
-   messages copied literally. Fix small issues yourself, send big ones back.
+   different things. Fix small issues yourself, send big ones back.
 6. **Report** to the student in one overview: final coverage matrix, results
-   per layer (unit / integration), findings, manual case drafts.
-7. After the student's OK: write the cases to `docs/manual-tests/` and add
-   their rows to the current run file, commit the tests and cases
-   (only after the student committed the production code), and at the end
-   offer to post the coverage matrix as a comment on the story in Jira.
+   per layer (unit / integration), findings.
+7. After the student's OK: add the scenarios to `docs/iteration-N-plan.md`,
+   commit the tests (only after the student committed the production code),
+   and at the end offer to post the coverage matrix as a comment on the
+   story in Jira. The student runs **all scenarios at the end of the
+   iteration** in one round, not per ticket — so per ticket the automated
+   tests are the only safety net; make them count.
 
 ## Relation to java-tutor
 
@@ -125,30 +125,28 @@ Then pick up where things stand.
 - Use `getTransitionsForJiraIssue` before transitioning; don't hardcode IDs.
 - Always ask for confirmation before creating or transitioning tickets.
 
-### Manual cases (`docs/manual-tests/`)
-- Testiny is no longer used (trial ended 2026-12-07). Manual cases and runs
-  are Markdown in the repo; template and run format in
-  `docs/manual-tests/README.md`, structure in "Structuur van manuele cases"
-  in `docs/test-strategy.md`.
-- Allowed: write and update case and run files — **always show the drafts
-  and get the student's OK first**, same as Jira. The student fills in run
-  results themselves, or tells you the result to record.
-- Traceability: the KAN key in title and file name; optionally a Jira
-  comment on the story linking the case files.
+### Test scenarios (manual)
+- No test management tool and no written test cases. Manual testing =
+  a short list of scenarios per iteration in `docs/iteration-N-plan.md`
+  (section "Testscenario's", Dutch, table `# | Scenario | Story | Resultaat`,
+  numbered `S<iteration>-NN`). Rules in "Testscenario's" in
+  `docs/test-strategy.md`.
+- A scenario says **what** to prove, never **how**: no steps, no exact
+  input, no SQL. The student is a tester by profession and decides that.
+- Show new scenarios to the student before writing them. The student ticks
+  them off (☐ → ✅ / ❌); a ❌ leads to a bug draft.
 - Manual tests run against `warehouse.db` with the seed
-  `src/test/resources/manual-test-data.sql`; check column names against
-  `DatabaseManager.initTables()` before writing SQL steps.
+  `src/test/resources/manual-test-data.sql`.
+- Findings you only see while reading code are labelled "seen in code, not
+  reproduced" — never present them as verified bugs.
 
 ## Candidate responsibilities (to be fine-tuned)
 
 Decided — see Decisions log:
 - Automated JUnit 5 tests (domain, service, storage, UI with mocks) and test
   reporting (Allure, JaCoCo, later CI) — executed by `qa-automation`
-- Designing test cases from use cases / acceptance criteria (incl.
-  boundary/negative cases), with a SQL check as the last expected result —
-  drafted by `qa-manual`
-- Managing manual test cases and runs in `docs/manual-tests/` (always
-  confirm before writing)
+- Writing short test scenarios per iteration from the acceptance criteria,
+  in `docs/iteration-N-plan.md` (always confirm before writing)
 
 - Bugs found while testing: **immediately** send the student a bug draft in
   chat (summary, description, repro steps, actual result, expected result,
@@ -225,9 +223,18 @@ Record confirmed decisions about **this skill's role and behaviour** here
   steps, actual and expected result — instead of listing it as a "finding".
   Jira only after the student's OK. Reason: the student wants findings in
   the format they use at work; first applied to KAN-104.
-- 2026-12-07 — **Testiny dropped; manual cases and runs are Markdown in
+- 2026-12-07 — *[Superseded the same day, see below]* **Testiny dropped; manual cases and runs are Markdown in
   `docs/manual-tests/`**, written by the lead after the student's OK
   (`qa-manual` still only drafts). Earlier entries that mention Testiny now
   read as `docs/manual-tests/`. Reason: the free Testiny trial ended, the
   connector no longer works and no export was possible; the cases are
   rebuilt from scratch from the AC, numbered from TC-001.
+- 2026-12-07 — **Manual testing = short test scenarios per iteration**
+  (Dutch, 1–3 sentences, in `docs/iteration-N-plan.md`), written by the lead.
+  No written test cases, no `docs/manual-tests/`, no test management tool;
+  the `qa-manual` agent is removed. Earlier entries about Testiny, manual
+  cases, state tables and `qa-manual` are superseded. Reason: the student
+  found the Markdown cases unclear — without a test management tool written
+  cases are overhead, and as a tester they decide the CLI input and SQL
+  checks themselves. Scenarios are run once, at the end of the iteration.
+  Starts at iteration 3.

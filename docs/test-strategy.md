@@ -10,8 +10,8 @@
 
 - Elke merge draait automatisch door een pipeline met unit- en
   integratietests (incl. UI-tests met gemockte service).
-- End-to-end testen gebeurt **manueel** (Markdown-cases in
-  `docs/manual-tests/`) zolang de app een CLI is.
+- End-to-end testen gebeurt **manueel** aan de hand van korte
+  testscenario's per iteratie, zolang de app een CLI is.
   Komt er een web-UI, dan worden E2E-tests geautomatiseerd met Playwright.
 - Resultaten zijn controleerbaar met SQL op de database, zoals in de praktijk.
 - Elke acceptatiecriterium van een story (KAN-XX) is traceerbaar naar minstens
@@ -23,7 +23,7 @@ Vanaf iteratie 3 is elke Story een use case met Given/When/Then-
 acceptatiecriteria. Die criteria zijn de testbasis:
 
 ```
-Story (KAN-XX) → acceptatiecriterium → testcase (automatisch of manueel)
+Story (KAN-XX) → acceptatiecriterium → automatische test en/of testscenario
 ```
 
 In code via Allure: `@Epic` / `@Feature` / `@Story` en `@Link("KAN-XX")`.
@@ -37,7 +37,7 @@ De app is gelaagd: `domain` → `service` (`WarehouseService`) → `storage`
 |---|---|---|---|---|
 | **Unit** | Domeinregels (statussen, validatie, berekeningen), service-logica met mocks, CLI-bedrading met gemockte service (invoer, menu-routering, meldingen) | Geen | JUnit 5 + Mockito | Elke build |
 | **Integratie** | DAO's en services samen met een echte database | Eigen SQLite-bestand per test | JUnit 5 + SQL-asserts | Elke build |
-| **E2E (manueel)** | Volledige app via de CLI, als gebruiker: acceptatie per iteratie, regressie (Critical-cases), exploratief | `warehouse.db` met seed, te openen in DBeaver | Markdown in `docs/manual-tests/` | Per ticket + regressie per iteratie |
+| **E2E (manueel)** | Volledige app via de CLI, als gebruiker: testscenario's en exploratief testen in één ronde op het einde van de iteratie | `warehouse.db` met seed, te openen in DBeaver | Testscenario's in `docs/iteration-N-plan.md` | Einde iteratie |
 | **E2E (automatisch)** | *Uitgesteld* — pas bij een web-UI | Eigen test-DB per scenario | Playwright for Java | Elke merge |
 
 Verdeling: veel unit, minder integratie, end-to-end manueel (testpiramide;
@@ -72,8 +72,8 @@ Zelfde concept als pytest met fixtures:
 
 ### E2E
 
-**Zolang de app een CLI is: manueel.** E2E-scenario's zijn de manuele
-testcases in `docs/manual-tests/` (zie Manueel), afgeleid van de Given/When/Then van de
+**Zolang de app een CLI is: manueel.** E2E zijn de testscenario's per
+iteratie (zie Testscenario's), afgeleid van de Given/When/Then van de
 stories en gecontroleerd met SQL op `warehouse.db`.
 
 Waarom geen automatische CLI-E2E (app als proces, stdin/stdout, SQL)? Dat
@@ -88,82 +88,28 @@ heeft.
 draaien ze in de pipeline. Scenario's blijven uit de Given/When/Then van de
 stories komen.
 
-### Manueel
+### Testscenario's (manueel)
 
-- Testcases en runs staan als Markdown in `docs/manual-tests/` (zie
-  "Structuur van manuele cases"), traceerbaar naar de KAN-story via de key
-  in titel en bestandsnaam.
-- Uitvoeren tegen `warehouse.db`, met de data die er al in zit. Geen
-  nieuwe DB per run: bestaande data is realistischer en vaak handig voor
-  exploratief testen. Resultaten nakijken met SQL (DBeaver).
-- Automatische tests (unit, integratie, later Playwright-E2E) gebruiken wél altijd een eigen
-  DB en raken `warehouse.db` nooit.
-- `warehouse.db` staat niet in git (`*.db` in `.gitignore`): elke machine
-  heeft een eigen DB. Gedeelde basisdata komt uit
-  `src/test/resources/manual-test-data.sql` (seed, `INSERT OR IGNORE`,
-  veilig herhaalbaar, met controlequeries onderaan). Testcases steunen
-  alleen op de seed en op wat ze zelf aanmaken.
-- **Herhaalbaar zonder opruimen.** Een case moet elke run opnieuw kunnen
-  draaien zonder `DELETE` vooraf:
-  - Vrij ID bepalen in de eerste stap:
-    `SELECT COALESCE(MAX(productId), 0) + 1 FROM products;` → `<newId>`.
-  - Duplicaat testen = eerst zelf aanmaken met `<newId>`, daarna opnieuw
-    met hetzelfde ID.
-  - Afhankelijke data (bv. stock) op een record dat de case zelf maakt,
-    zodat er gegarandeerd nog niets op staat.
-  - Seed alleen voor stabiele referentiedata (supplier 1, customer 1,
-    bins 1/2, "999 bestaat niet").
-  - De DB groeit bij elke run met een paar rijen; dat is aanvaard.
-- **Wat manueel, wat automatisch.** Elke CLI-flow en elk acceptatiecriterium
-  (ook foutpaden) krijgt een manuele case: melding, app blijft draaien, DB
-  na afloop. Grenswaarden-varianten van een regel (−1, −5, 0, 1 …) worden
-  gedekt door unit-tests; manueel één representatieve waarde per AC
-  (zie Beslist 2026-11-19). Regels die via de CLI onbereikbaar zijn (bv. order zonder
-  partij) zijn sowieso alleen automatisch.
-
-#### Structuur van manuele cases
-
-Sinds 2026-12-07 (zie Beslist) staan manuele cases en runs als Markdown in
-de repo. Template en invulinstructies: `docs/manual-tests/README.md`.
-
-Mappen volgen het **domein**, niet de iteratie (functionaliteit blijft,
-iteraties passeren). Max. 2 niveaus; een map pas aanmaken als er cases in
-komen.
-
-```
-docs/manual-tests/
-  01-master-data/        → products/, suppliers/, customers/, bins/
-  02-orders/             → purchase-orders/, sales-orders/
-  03-fulfillment-stock/
-  04-alerts-reporting/
-  90-cross-cutting/      → input-validation/, cli-navigation/, persistence/
-  runs/                  → één bestand per run
-```
-
-Testcases:
-- Eén bestand per case: `TC-NNN-kan-XX-<korte-slug>.md`, bv.
-  `TC-001-kan-85-create-purchase-order-one-line.md`. Doorlopende nummering
-  over alle mappen, vanaf TC-001.
-- Titel `[KAN-XX] <gedrag in gewone taal>`, bv.
-  `[KAN-85] Create purchase order with one line item`.
-- Kop met story, AC ("Covers KAN-85 AC2"), type en prioriteit.
-- Minstens één case per acceptatiecriterium.
-- Template STEPS: Given → precondition, When → stappen
-  (`actie → verwacht resultaat`), Then → SQL-check als laatste stap.
-- Type: Acceptance (uit AC), Usability (exploratief), Regression
-  (set die elke iteratie opnieuw draait).
-- Prioriteit: Critical = happy path kernflow, Medium = negatieve paden,
-  Low = cosmetisch.
-
-Testruns:
-- Eén bestand per run in `runs/`: `YYYY-MM-<naam>.md`, bv.
-  `2026-12-iteration-3-acceptance.md`, met een tabel
-  `TC | resultaat (Passed/Failed/Blocked/Skipped) | datum | opmerking | bug`.
-- Per ticket worden de cases van dat ticket in de lopende run van de
-  iteratie uitgevoerd. Op het einde van de iteratie volgt een regressierun
-  over de Regression-cases.
-- Optioneel: een Jira-comment op de story met links naar de case-bestanden
-  en de run.
+- Per iteratie een korte lijst **testscenario's** in het iteratieplan
+  (`docs/iteration-N-plan.md`, sectie "Testscenario's"), in het Nederlands.
+  Geen aparte testcase-bestanden en geen testmanagementtool.
+- Een scenario is **één tot drie zinnen**: wat je doet en wat je moet zien,
+  ook in de DB. Geen stappen, geen SQL, geen exacte invoer: welke waarden
+  je in de CLI typt en hoe je het in DBeaver nakijkt, bepaalt de tester.
+- Ruwweg **één scenario per acceptatiecriterium** dat de gebruiker ziet;
+  verwante AC mogen samen in één scenario. Grenswaarden en regels die via de
+  CLI onbereikbaar zijn, blijven alleen automatisch (unit/integratie).
+- Tabel: `# | Scenario | Story | Resultaat`, nummering `S<iteratie>-NN`.
+  Resultaat: ☐ (nog niet), ✅ (ok), ❌ (fout → bugdraft, met de KAN-key van
+  de bug erbij).
+- /qa schrijft de scenario's als deel van het testplan per ticket. De
+  student voert ze **pas op het einde van de iteratie** uit, alle samen in
+  één testronde. Per ticket zijn de automatische tests (unit, integratie,
+  UI met mock) het vangnet. Gevolg dat we aanvaarden: een fout die alleen
+  in de echte CLI zichtbaar is, wordt pas op het einde gevonden.
+- Uitvoeren tegen `warehouse.db` met de data die er al in zit, plus de seed
+  `src/test/resources/manual-test-data.sql` (basisdata, `INSERT OR IGNORE`,
+  veilig herhaalbaar). Automatische tests raken `warehouse.db` nooit.
 
 ## Database-afspraken (van bij de start)
 
@@ -224,7 +170,7 @@ Voorstel: pas een agent maken wanneer een laag bestaat en herhaalwerk heeft.
 
 - [x] Hoe wordt de DB-URL doorgegeven (constructor-parameter, systeemproperty, config-bestand)? → zie Beslist 2026-10-14
 - [x] E2E in JUnit (Java) of black-box in een andere taal (bv. pytest)? → zie Beslist 2026-11-02 (manueel zolang CLI; Playwright bij web-UI)
-- [x] Structuur in Testiny (mappen, naamgeving, link naar KAN) → zie Beslist 2026-11-02; vervangen door Markdown in de repo op 2026-12-07
+- [x] Structuur in Testiny (mappen, naamgeving, link naar KAN) → zie Beslist 2026-11-02; vervangen door testscenario's per iteratie op 2026-12-07
 - [ ] Agents per laag: ja/nee, en wanneer
 - [ ] BDD (Cucumber/Gherkin) voor E2E-scenario's?
 - [ ] Bugs uit testen loggen als Jira-issue: werkwijze
@@ -258,11 +204,11 @@ Voorstel: pas een agent maken wanneer een laag bestaat en herhaalwerk heeft.
   `-Dwarehouse.db.url=...`) in `WarehouseApp` bovenop die constructor.
   Productiewerk: KAN-90 (URL) en KAN-91 (`PRAGMA foreign_keys = ON`);
   integratietests staan klaar als `@Disabled`-specs.
-- 2026-11-02 — Structuur in Testiny: mappen per domein (niet per
+- 2026-11-02 — *[Vervangen 2026-12-07, zie onderaan]* Structuur in Testiny: mappen per domein (niet per
   iteratie), titel `[KAN-XX] ...`, minstens één case per AC, STEPS-template,
   runs per iteratie. Jira-links zet de student zelf in de UI; key in de
-  titel is aanvullend. Details: sectie Manueel → Structuur in Testiny.
-- 2026-11-02 — Uitzondering iteratie 2 (oude structuur met subtaken): alle
+  titel is aanvullend. Details: sectie Manueel → Structuur van manuele cases (sinds 2026-12-07).
+- 2026-11-02 — *[Vervangen 2026-12-07, zie onderaan]* Uitzondering iteratie 2 (oude structuur met subtaken): alle
   order-testcases (TC-1 … TC-18) hangen aan subtaak KAN-86; de
   validatiecases TC-19 en TC-20 aan story KAN-87. Vanaf iteratie 3
   hangen testcases aan de user story waarvan ze een AC dekken.
@@ -279,7 +225,7 @@ Voorstel: pas een agent maken wanneer een laag bestaat en herhaalwerk heeft.
   gemockte service die een lege lijst teruggeeft). Geen manuele case: die
   zou een lege `warehouse.db` vereisen, wat botst met "manueel tegen
   bestaande data".
-- 2026-11-03 — Manuele cases zijn **herhaalbaar zonder opruimen**: vrije
+- 2026-11-03 — *[Vervangen 2026-12-07, zie onderaan]* Manuele cases zijn **herhaalbaar zonder opruimen**: vrije
   ID's via `MAX + 1` (`<newId>`), duplicaten door eerst zelf aan te maken,
   afhankelijke data op een zelf gemaakt record; seed alleen voor stabiele
   referentiedata. Reden: een `DELETE` vóór elke run kost telkens tijd.
@@ -290,14 +236,14 @@ Voorstel: pas een agent maken wanneer een laag bestaat en herhaalwerk heeft.
   "stock -1 geweigerd" vindt niets wat de unit-test niet al vindt en maakt
   het testwerk onnodig zwaar. Toegepast op KAN-87 (geen nieuwe manuele
   cases).
-- 2026-11-19 — **Elke CLI-flow (menu-optie) heeft minstens één manuele
+- 2026-11-19 — *[Vervangen 2026-12-07, zie onderaan]* **Elke CLI-flow (menu-optie) heeft minstens één manuele
   case**, gemaakt en uitgevoerd **per ticket** vóór het naar Gereed gaat.
   Op het einde van de iteratie is de manuele run een **regressierun** van
   die cases, niet het eerste moment waarop een flow manueel getest wordt.
   Foutpaden die al automatisch gedekt zijn, krijgen geen eigen manuele case
   (zie 2026-11-04). Reden: zo werkt de student ook als tester; een ticket
   is pas klaar als de echte flow doorlopen is.
-- 2026-11-19 — **Verduidelijking van 2026-11-04 en 2026-11-19:** elke
+- 2026-11-19 — *[Vervangen 2026-12-07, zie onderaan]* **Verduidelijking van 2026-11-04 en 2026-11-19:** elke
   acceptatiecriterium krijgt **een eigen manuele case**, ook de foutpaden
   (zoals 2026-11-02 al zei). Een manuele foutcase toetst wat alleen de echte
   CLI laat zien: een duidelijke melding (geen storage-fout of stacktrace),
@@ -305,7 +251,7 @@ Voorstel: pas een agent maken wanneer een laag bestaat en herhaalwerk heeft.
   enkel voor **grenswaarden-varianten** van een regel (bv. −1, −5, 0, 1 als
   aparte waarden): manueel volstaat één representatieve waarde per AC.
   Reden: consistentie met de cases van iteratie 1–2 (TC-4, TC-26 … TC-36).
-- 2026-12-07 — **Testiny vervalt; manuele cases en runs worden Markdown in
+- 2026-12-07 — *[Vervangen 2026-12-07, zie onderaan]* **Testiny vervalt; manuele cases en runs worden Markdown in
   `docs/manual-tests/`** (mappen per domein, één bestand per case, één per
   run). Reden: de gratis proefversie van Testiny is afgelopen, de connector
   werkt niet meer en een export was niet meer mogelijk. Cases in de repo
@@ -314,3 +260,14 @@ Voorstel: pas een agent maken wanneer een laag bestaat en herhaalwerk heeft.
   van nul heropgebouwd uit de AC, met nieuwe nummering vanaf TC-001. Oude
   TC-nummers hierboven zijn historisch. Alle regels over inhoud en opbouw
   van manuele cases blijven gelden.
+- 2026-12-07 — **Manueel testen = korte testscenario's per iteratie** in
+  `docs/iteration-N-plan.md` (Nederlands, één tot drie zinnen, tabel met
+  resultaat ☐/✅/❌). Geen uitgeschreven testcases, geen testmanagementtool,
+  geen `docs/manual-tests/`. De tester bepaalt zelf de invoer in de CLI en de
+  SQL-controle. Reden: zonder testmanagementtool is uitgeschreven
+  documentatie overbodig en maakt ze het testen complexer; de student is
+  tester van beroep en heeft geen stap-voor-stap-cases nodig. Vervangt de
+  regels over Testiny, de Markdown-cases, `MAX + 1`-herhaalbaarheid, "elke
+  AC een eigen manuele case" en "per ticket uitvoeren". De scenario's
+  worden alle samen uitgevoerd op het einde van de iteratie. Start bij
+  iteratie 3.

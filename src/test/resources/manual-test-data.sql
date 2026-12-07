@@ -1,5 +1,5 @@
 -- =====================================================================
--- Seed data for MANUAL tests (docs/manual-tests/) against warehouse.db
+-- Seed data for MANUAL tests (test scenarios in docs/iteration-N-plan.md) against warehouse.db
 -- =====================================================================
 -- Usage: open warehouse.db in DBeaver, open this file in a SQL editor
 --        and run it as a script (Alt+X). Start the app once first, so
@@ -8,8 +8,8 @@
 -- Safe to re-run: INSERT OR IGNORE skips rows whose ID already exists,
 -- existing data is never changed or deleted.
 --
--- Base data for the manual cases in docs/manual-tests/. Add new base data
--- here when new test cases need it.
+-- Base data for the manual test scenarios. Add new base data
+-- here when new scenarios need it.
 -- =====================================================================
 
 -- Suppliers
