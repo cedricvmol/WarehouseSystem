@@ -275,4 +275,8 @@ public class WarehouseService {
             connection.setAutoCommit(true);
         }
     }
+
+    public void receivePurchaseOrder(int orderId, int binId) throws SQLException{
+
+    }
 }

@@ -49,7 +49,8 @@ Given/When/Then acceptance criteria, Taak for technical work, label
   message. Decide the behaviour (error or add quantity) in KAN-99 / KAN-98.
 - [ ] **`Optional` inconsistency** — master data DAOs return `Optional` from
   `findById` (KAN-103); `PurchaseOrderDao`, `SalesOrderDao` and `Repository`
-  still throw. Align when touching the order DAOs (KAN-101).
+  still throw. Not done in KAN-101 (scope: transactions) — now tracked as
+  **KAN-105**, to do after KAN-96.
 
 ## Decisions
 - **One bin per receipt.** The user picks one bin; all line items go there.
