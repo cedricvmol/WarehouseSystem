@@ -48,8 +48,15 @@ public class PurchaseOrder {
 
     public void cancel(){
         if(this.orderStatus != OrderStatus.OPEN){
-            throw new IllegalStateException("Order is already canceled or already completed.");
+            throw new IllegalStateException("Order is already " + this.orderStatus + ".");
         }
         this.orderStatus = OrderStatus.CANCELLED;
+    }
+
+    public void complete(){
+        if(this.orderStatus != OrderStatus.OPEN){
+            throw new IllegalStateException("Order is already " + this.orderStatus + ".");
+        }
+        this.orderStatus = OrderStatus.COMPLETED;
     }
 }
