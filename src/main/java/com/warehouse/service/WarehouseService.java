@@ -105,46 +105,93 @@ public class WarehouseService {
         if(lineItems == null){
             throw new IllegalArgumentException("No line items were given for the purchase order.");
         }
+
         List<PurchaseOrderLineItem> purchaseOrderLineItems = new ArrayList<>();
+
         for(Map.Entry<Integer,Integer> item : lineItems.entrySet())
         {
             Product product = findProduct(item.getKey());
             PurchaseOrderLineItem purchaseOrderLineItem = new PurchaseOrderLineItem(product,item.getValue());
             purchaseOrderLineItems.add(purchaseOrderLineItem);
         }
-
         Supplier supplier = findSupplier(supplierId);
+
         PurchaseOrder purchaseOrder = new PurchaseOrder(supplier,purchaseOrderLineItems);
-        return purchaseOrderDao.insert(purchaseOrder);
+
+        connection.setAutoCommit(false);
+        try {
+
+            int purchaseOrderId = purchaseOrderDao.insert(purchaseOrder);
+            connection.commit();
+            return purchaseOrderId;
+        } catch (Exception e) {
+            connection.rollback();
+            throw e;
+        }finally {
+            connection.setAutoCommit(true);
+        }
     }
 
-    public int createSalesOrder(int customerId,Map<Integer,Integer> lineItems) throws SQLException{
-        if(lineItems == null){
+    public int createSalesOrder(int customerId, Map<Integer, Integer> lineItems) throws SQLException {
+        if (lineItems == null) {
             throw new IllegalArgumentException("No line items were given for the sales order.");
         }
         List<SalesOrderLineItem> salesOrderLineItems = new ArrayList<>();
-        for(Map.Entry<Integer,Integer> item : lineItems.entrySet()){
+        for (Map.Entry<Integer, Integer> item : lineItems.entrySet()) {
             Product product = findProduct(item.getKey());
-            SalesOrderLineItem salesOrderLineItem = new SalesOrderLineItem(product,item.getValue());
+            SalesOrderLineItem salesOrderLineItem = new SalesOrderLineItem(product, item.getValue());
             salesOrderLineItems.add(salesOrderLineItem);
         }
 
         Customer customer = findCustomer(customerId);
-        SalesOrder salesOrder = new SalesOrder(customer,salesOrderLineItems);
-        return salesOrderDao.insert(salesOrder);
+        SalesOrder salesOrder = new SalesOrder(customer, salesOrderLineItems);
+
+        connection.setAutoCommit(false);
+
+        try {
+            int salesOrderId = salesOrderDao.insert(salesOrder);
+            connection.commit();
+            return salesOrderId;
+        } catch (Exception e) {
+            connection.rollback();
+            throw e;
+        } finally {
+            connection.setAutoCommit(true);
+        }
     }
 
 
     public void cancelPurchaseOrder(int purchaseOrderId) throws SQLException {
         PurchaseOrder purchaseOrder = purchaseOrderDao.findById(purchaseOrderId);
         purchaseOrder.cancel();
-        purchaseOrderDao.update(purchaseOrder);
+
+        connection.setAutoCommit(false);
+        try {
+            purchaseOrderDao.update(purchaseOrder);
+            connection.commit();
+        }catch (Exception e){
+            connection.rollback();
+            throw e;
+        }finally {
+            connection.setAutoCommit(true);
+        }
     }
 
     public void cancelSalesOrder(int salesOrderId) throws SQLException {
         SalesOrder salesOrder = salesOrderDao.findById(salesOrderId);
         salesOrder.cancel();
-        salesOrderDao.update(salesOrder);
+
+        connection.setAutoCommit(false);
+        try{
+            salesOrderDao.update(salesOrder);
+            connection.commit();
+        }catch (Exception e){
+            connection.rollback();
+            throw e;
+        }finally {
+            connection.setAutoCommit(true);
+        }
+
     }
 
     public List<Product> giveListAllProducts() throws SQLException{

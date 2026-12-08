@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
@@ -670,6 +671,222 @@ class WarehouseServiceTest {
             when(binDao.findById(99)).thenReturn(Optional.empty());
 
             assertThrows(IllegalArgumentException.class, () -> service.transferStock(1, 1, 99, 4));
+            verifyNoInteractions(connection);
+        }
+    }
+
+    /**
+     * KAN-101 for the order writes: create/cancel purchase and sales order each run
+     * their single DAO write (insert or update) inside a service-level transaction.
+     * C1 commit on success, C2 rollback on any exception and rethrow the original,
+     * C3 auto-commit restored afterwards, V validation and lookups happen before the
+     * transaction (connection untouched).
+     * That the rows really come back on SQLite is checked in
+     * storage/OrderTransactionIntegrationTest.
+     */
+    @Nested
+    @Feature("Data consistency")
+    @Story("Order transaction")
+    @Issue("KAN-101")
+    @DisplayName("Order transaction (KAN-101)")
+    class OrderTransaction {
+
+        /** The four service methods that write an order. */
+        enum OrderWrite { CREATE_PURCHASE_ORDER, CREATE_SALES_ORDER, CANCEL_PURCHASE_ORDER, CANCEL_SALES_ORDER }
+
+        /** Stubs the lookups so that the method gets past validation to the DAO write. */
+        private void givenValidInput(OrderWrite write) throws Exception {
+            switch (write) {
+                case CREATE_PURCHASE_ORDER -> {
+                    when(productDao.findById(1)).thenReturn(Optional.of(widget));
+                    when(supplierDao.findById(7)).thenReturn(Optional.of(supplier));
+                }
+                case CREATE_SALES_ORDER -> {
+                    when(productDao.findById(1)).thenReturn(Optional.of(widget));
+                    when(customerDao.findById(8)).thenReturn(Optional.of(customer));
+                }
+                case CANCEL_PURCHASE_ORDER -> when(purchaseOrderDao.findById(5)).thenReturn(
+                        new PurchaseOrder(5, supplier, LocalDateTime.now(), OrderStatus.OPEN,
+                                List.of(new PurchaseOrderLineItem(widget, 3))));
+                case CANCEL_SALES_ORDER -> when(salesOrderDao.findById(5)).thenReturn(
+                        new SalesOrder(5, customer, LocalDateTime.now(), OrderStatus.OPEN,
+                                List.of(new SalesOrderLineItem(widget, 3))));
+            }
+        }
+
+        private void run(OrderWrite write) throws SQLException {
+            switch (write) {
+                case CREATE_PURCHASE_ORDER -> service.createPurchaseOrder(7, Map.of(1, 3));
+                case CREATE_SALES_ORDER -> service.createSalesOrder(8, Map.of(1, 3));
+                case CANCEL_PURCHASE_ORDER -> service.cancelPurchaseOrder(5);
+                case CANCEL_SALES_ORDER -> service.cancelSalesOrder(5);
+            }
+        }
+
+        /** Makes the DAO write of {@code write} throw {@code failure}. */
+        private void daoWriteThrows(OrderWrite write, Exception failure) throws Exception {
+            switch (write) {
+                case CREATE_PURCHASE_ORDER -> doThrow(failure).when(purchaseOrderDao).insert(any());
+                case CREATE_SALES_ORDER -> doThrow(failure).when(salesOrderDao).insert(any());
+                case CANCEL_PURCHASE_ORDER -> doThrow(failure).when(purchaseOrderDao).update(any());
+                case CANCEL_SALES_ORDER -> doThrow(failure).when(salesOrderDao).update(any());
+            }
+        }
+
+        /** Verifies in order: auto-commit off, the DAO write of {@code write}. */
+        private InOrder verifyTransactionStartedAndDaoWritten(OrderWrite write) throws Exception {
+            InOrder inOrder = inOrder(connection, purchaseOrderDao, salesOrderDao);
+            inOrder.verify(connection).setAutoCommit(false);
+            switch (write) {
+                case CREATE_PURCHASE_ORDER -> inOrder.verify(purchaseOrderDao).insert(any());
+                case CREATE_SALES_ORDER -> inOrder.verify(salesOrderDao).insert(any());
+                case CANCEL_PURCHASE_ORDER -> inOrder.verify(purchaseOrderDao).update(any());
+                case CANCEL_SALES_ORDER -> inOrder.verify(salesOrderDao).update(any());
+            }
+            return inOrder;
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(OrderWrite.class)
+        @Severity(SeverityLevel.CRITICAL)
+        @DisplayName("C1+C3 - success: auto-commit off, DAO write, commit, auto-commit on; no rollback")
+        void successCommits(OrderWrite write) throws Exception {
+            givenValidInput(write);
+
+            run(write);
+
+            InOrder inOrder = verifyTransactionStartedAndDaoWritten(write);
+            inOrder.verify(connection).commit();
+            inOrder.verify(connection).setAutoCommit(true);
+            verify(connection, never()).rollback();
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(OrderWrite.class)
+        @Severity(SeverityLevel.CRITICAL)
+        @DisplayName("C2+C3 - DAO write throws SQLException: rollback, no commit, same exception rethrown, auto-commit on")
+        void sqlExceptionRollsBack(OrderWrite write) throws Exception {
+            givenValidInput(write);
+            SQLException failure = new SQLException("order write failed");
+            daoWriteThrows(write, failure);
+
+            SQLException thrown = assertThrows(SQLException.class, () -> run(write));
+
+            assertSame(failure, thrown);
+            InOrder inOrder = verifyTransactionStartedAndDaoWritten(write);
+            inOrder.verify(connection).rollback();
+            inOrder.verify(connection).setAutoCommit(true);
+            verify(connection, never()).commit();
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(OrderWrite.class)
+        @DisplayName("C2+C3 - DAO write throws RuntimeException: rollback, no commit, same exception rethrown, auto-commit on")
+        void runtimeExceptionRollsBack(OrderWrite write) throws Exception {
+            givenValidInput(write);
+            IllegalStateException failure = new IllegalStateException("order write failed");
+            daoWriteThrows(write, failure);
+
+            IllegalStateException thrown = assertThrows(IllegalStateException.class, () -> run(write));
+
+            assertSame(failure, thrown);
+            InOrder inOrder = verifyTransactionStartedAndDaoWritten(write);
+            inOrder.verify(connection).rollback();
+            inOrder.verify(connection).setAutoCommit(true);
+            verify(connection, never()).commit();
+        }
+
+        @Test
+        @DisplayName("V - create purchase order with unknown product: rejected before the transaction, connection untouched")
+        void createPurchaseOrderUnknownProduct() throws Exception {
+            when(productDao.findById(99)).thenReturn(Optional.empty());
+
+            assertThrows(IllegalArgumentException.class, () -> service.createPurchaseOrder(7, Map.of(99, 3)));
+            verifyNoInteractions(connection);
+        }
+
+        @Test
+        @DisplayName("V - create purchase order with unknown supplier: rejected before the transaction, connection untouched")
+        void createPurchaseOrderUnknownSupplier() throws Exception {
+            when(productDao.findById(1)).thenReturn(Optional.of(widget));
+            when(supplierDao.findById(99)).thenReturn(Optional.empty());
+
+            assertThrows(IllegalArgumentException.class, () -> service.createPurchaseOrder(99, Map.of(1, 3)));
+            verifyNoInteractions(connection);
+        }
+
+        @Test
+        @DisplayName("V - create purchase order without line items: rejected before the transaction, connection untouched")
+        void createPurchaseOrderWithoutLineItems() throws Exception {
+            when(supplierDao.findById(7)).thenReturn(Optional.of(supplier));
+
+            assertThrows(IllegalArgumentException.class, () -> service.createPurchaseOrder(7, new HashMap<>()));
+            verifyNoInteractions(connection);
+        }
+
+        @Test
+        @DisplayName("V - create sales order with unknown product: rejected before the transaction, connection untouched")
+        void createSalesOrderUnknownProduct() throws Exception {
+            when(productDao.findById(99)).thenReturn(Optional.empty());
+
+            assertThrows(IllegalArgumentException.class, () -> service.createSalesOrder(8, Map.of(99, 3)));
+            verifyNoInteractions(connection);
+        }
+
+        @Test
+        @DisplayName("V - create sales order with unknown customer: rejected before the transaction, connection untouched")
+        void createSalesOrderUnknownCustomer() throws Exception {
+            when(productDao.findById(1)).thenReturn(Optional.of(widget));
+            when(customerDao.findById(99)).thenReturn(Optional.empty());
+
+            assertThrows(IllegalArgumentException.class, () -> service.createSalesOrder(99, Map.of(1, 3)));
+            verifyNoInteractions(connection);
+        }
+
+        @Test
+        @DisplayName("V - create sales order without line items: rejected before the transaction, connection untouched")
+        void createSalesOrderWithoutLineItems() throws Exception {
+            when(customerDao.findById(8)).thenReturn(Optional.of(customer));
+
+            assertThrows(IllegalArgumentException.class, () -> service.createSalesOrder(8, new HashMap<>()));
+            verifyNoInteractions(connection);
+        }
+
+        @Test
+        @DisplayName("V - cancel already cancelled purchase order: rejected before the transaction, connection untouched")
+        void cancelCancelledPurchaseOrder() throws Exception {
+            when(purchaseOrderDao.findById(5)).thenReturn(new PurchaseOrder(5, supplier, LocalDateTime.now(),
+                    OrderStatus.CANCELLED, List.of(new PurchaseOrderLineItem(widget, 3))));
+
+            assertThrows(IllegalStateException.class, () -> service.cancelPurchaseOrder(5));
+            verifyNoInteractions(connection);
+        }
+
+        @Test
+        @DisplayName("V - cancel unknown purchase order: rejected before the transaction, connection untouched")
+        void cancelUnknownPurchaseOrder() throws Exception {
+            when(purchaseOrderDao.findById(99)).thenThrow(notFound("purchase order"));
+
+            assertThrows(IllegalArgumentException.class, () -> service.cancelPurchaseOrder(99));
+            verifyNoInteractions(connection);
+        }
+
+        @Test
+        @DisplayName("V - cancel already cancelled sales order: rejected before the transaction, connection untouched")
+        void cancelCancelledSalesOrder() throws Exception {
+            when(salesOrderDao.findById(5)).thenReturn(new SalesOrder(5, customer, LocalDateTime.now(),
+                    OrderStatus.CANCELLED, List.of(new SalesOrderLineItem(widget, 3))));
+
+            assertThrows(IllegalStateException.class, () -> service.cancelSalesOrder(5));
+            verifyNoInteractions(connection);
+        }
+
+        @Test
+        @DisplayName("V - cancel unknown sales order: rejected before the transaction, connection untouched")
+        void cancelUnknownSalesOrder() throws Exception {
+            when(salesOrderDao.findById(99)).thenThrow(notFound("sales order"));
+
+            assertThrows(IllegalArgumentException.class, () -> service.cancelSalesOrder(99));
             verifyNoInteractions(connection);
         }
     }

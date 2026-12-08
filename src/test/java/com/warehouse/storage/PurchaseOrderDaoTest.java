@@ -92,17 +92,16 @@ class PurchaseOrderDaoTest {
     }
 
     @Test
-    @DisplayName("same product twice in one order is refused by the primary key and nothing is stored")
+    @DisplayName("same product twice in one order is refused by the primary key")
     void duplicateProductRejected() {
+        // Only the schema rule. Rolling back the partial write is the caller's job since
+        // KAN-101 (see OrderDaoTransactionTest); via the service duplicates cannot occur
+        // because line items arrive as a Map keyed by product id.
         PurchaseOrder order = new PurchaseOrder(supplier, List.of(
                 new PurchaseOrderLineItem(widget, 3),
                 new PurchaseOrderLineItem(widget, 5)));
 
         assertThrows(SQLException.class, () -> purchaseOrderDao.insert(order));
-        assertAll(
-                () -> assertEquals(0, db.queryInt("SELECT COUNT(*) FROM purchaseOrders")),
-                () -> assertEquals(0, db.queryInt("SELECT COUNT(*) FROM purchaseOrderLineItems"))
-        );
     }
 
     @Test
