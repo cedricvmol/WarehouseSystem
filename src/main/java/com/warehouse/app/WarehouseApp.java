@@ -1,5 +1,7 @@
 package com.warehouse.app;
 
+import com.warehouse.domain.LargestQuantityFirstStrategy;
+import com.warehouse.domain.PickingStrategy;
 import com.warehouse.service.WarehouseService;
 import com.warehouse.storage.*;
 import com.warehouse.ui.WarehouseUI;
@@ -24,7 +26,9 @@ public class WarehouseApp {
         PurchaseOrderDao purchaseOrderDao = new PurchaseOrderDao(connection,supplierDao,productDao);
         SalesOrderDao salesOrderDao = new SalesOrderDao(connection,productDao,customerDao);
 
-        WarehouseService warehouseService = new WarehouseService(connection,productDao,binDao,customerDao,supplierDao,stockItemDao,purchaseOrderDao,salesOrderDao);
+        PickingStrategy pickingStrategy = new LargestQuantityFirstStrategy();
+
+        WarehouseService warehouseService = new WarehouseService(connection,productDao,binDao,customerDao,supplierDao,stockItemDao,purchaseOrderDao,salesOrderDao,pickingStrategy);
 
         WarehouseUI warehouseUI = new WarehouseUI(warehouseService);
         warehouseUI.run();

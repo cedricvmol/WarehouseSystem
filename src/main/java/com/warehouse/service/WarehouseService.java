@@ -20,8 +20,9 @@ public class WarehouseService {
     private PurchaseOrderDao purchaseOrderDao;
     private SalesOrderDao salesOrderDao;
     private Connection connection;
+    private final PickingStrategy pickingStrategy;
 
-    public WarehouseService(Connection connection,ProductDao productDao,BinDao binDao,CustomerDao customerDao,SupplierDao supplierDao,StockItemDao stockItemDao,PurchaseOrderDao purchaseOrderDao, SalesOrderDao salesOrderDao){
+    public WarehouseService(Connection connection, ProductDao productDao, BinDao binDao, CustomerDao customerDao, SupplierDao supplierDao, StockItemDao stockItemDao, PurchaseOrderDao purchaseOrderDao, SalesOrderDao salesOrderDao, PickingStrategy pickingStrategy){
         this.productDao = productDao;
         this.binDao = binDao;
         this.customerDao = customerDao;
@@ -30,6 +31,7 @@ public class WarehouseService {
         this.purchaseOrderDao = purchaseOrderDao;
         this.salesOrderDao = salesOrderDao;
         this.connection = connection;
+        this.pickingStrategy = pickingStrategy;
     }
 
     public void addProduct(int productId,String name, int threshold,int supplierId) throws SQLException {
