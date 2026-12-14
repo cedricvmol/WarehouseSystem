@@ -278,5 +278,35 @@ public class WarehouseService {
 
     public void receivePurchaseOrder(int orderId, int binId) throws SQLException{
 
+        Bin binTo = binDao.findById(binId).orElseThrow(()-> new IllegalArgumentException("No bin found with id: " + binId + "."));
+        PurchaseOrder order = purchaseOrderDao.findById(orderId);
+        order.complete();
+
+        connection.setAutoCommit(false);
+
+        try{
+            for(PurchaseOrderLineItem item : order.getPurchaseOrderLineItems()){
+                int productId = item.getProduct().getProductId();
+
+                if(stockItemDao.findByProductAndBin(productId,binId).isEmpty()){
+                    StockItem stockItem = new StockItem(item.getProduct(),binTo,item.getQuantity());
+                    stockItemDao.insert(stockItem);
+                }else{
+                    StockItem stockItem = stockItemDao.findByProductAndBin(productId,binId).get();
+                    int updatedQuantity = stockItem.getQuantity() + item.getQuantity();
+                    StockItem updatedStockItem = new StockItem(item.getProduct(),binTo,updatedQuantity);
+                    stockItemDao.update(updatedStockItem);
+                }
+
+            }
+            purchaseOrderDao.update(order);
+            connection.commit();
+        }catch (SQLException | RuntimeException e){
+            connection.rollback();
+            throw e;
+        }finally {
+            connection.setAutoCommit(true);
+        }
+
     }
 }

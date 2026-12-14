@@ -46,6 +46,7 @@ public class WarehouseUI {
             System.out.println("  PURCHASE ORDERS");
             System.out.println("  [7]  Create purchase order");
             System.out.println("  [8]  Cancel purchase order");
+            System.out.println("  [17] Receive purchase order");
             System.out.println("  ──────────────────────────────────");
             System.out.println("  SALES ORDERS");
             System.out.println("  [9]  Create sales order");
@@ -103,6 +104,9 @@ public class WarehouseUI {
                         break;
 
                     case "16" : transferStock();
+                        break;
+
+                    case "17" : receivePurchaseOrder();
                         break;
 
                     case "0" : return;
@@ -435,4 +439,21 @@ public class WarehouseUI {
 
         System.out.println("  ✔ Stock transferred.");
     }
+
+    public void receivePurchaseOrder() throws SQLException{
+        System.out.println("\n  ── RECEIVE PURCHASE ORDER ────────");
+
+        System.out.print("  Order ID:       ");
+        int orderId = scanner.nextInt();
+        scanner.nextLine();
+
+        System.out.print("  Bin ID:         ");
+        int binId = scanner.nextInt();
+        scanner.nextLine();
+
+        warehouseService.receivePurchaseOrder(orderId,binId);
+        System.out.println("  ✔ Purchase order #" + orderId + " received in bin " + binId + ".");
+
+    }
+
 }
