@@ -65,6 +65,7 @@ class WarehouseServiceTest {
     @Mock private StockItemDao stockItemDao;
     @Mock private PurchaseOrderDao purchaseOrderDao;
     @Mock private SalesOrderDao salesOrderDao;
+    @Mock private PickingStrategy pickingStrategy;
 
     private WarehouseService service;
 
@@ -77,7 +78,7 @@ class WarehouseServiceTest {
     @BeforeEach
     void setUp() {
         service = new WarehouseService(connection, productDao, binDao, customerDao, supplierDao,
-                stockItemDao, purchaseOrderDao, salesOrderDao);
+                stockItemDao, purchaseOrderDao, salesOrderDao, pickingStrategy);
     }
 
     @Nested
@@ -352,8 +353,7 @@ class WarehouseServiceTest {
 
     /**
      * KAN-99: the new quantity replaces the old one (stock count), it is not a delta.
-     * Quantity 0 removes the stock row. Persistence is checked with SQL in
-     * storage/AdjustStockIntegrationTest.
+     * Quantity 0 removes the stock row.
      */
     @Nested
     @Feature("Stock")
@@ -419,8 +419,7 @@ class WarehouseServiceTest {
 
     /**
      * KAN-98: move a quantity of a product from bin A1 (id 1) to bin A2 (id 2).
-     * Here: which writes the service sends to the DAO. The resulting rows and
-     * AC4 (total unchanged) are checked with SQL in storage/TransferStockIntegrationTest.
+     * Here: which writes the service sends to the DAO.
      */
     @Nested
     @Feature("Stock")
@@ -570,8 +569,6 @@ class WarehouseServiceTest {
      * C1 commit on success, C2 rollback on any exception and rethrow the original,
      * C3 auto-commit restored afterwards.
      * Here: the order of the calls on the (mocked) connection around the DAO writes.
-     * That the rows really come back on SQLite is checked in
-     * storage/TransferStockIntegrationTest (Rollback).
      */
     @Nested
     @Feature("Data consistency")
@@ -677,8 +674,6 @@ class WarehouseServiceTest {
      * C1 commit on success, C2 rollback on any exception and rethrow the original,
      * C3 auto-commit restored afterwards, V validation and lookups happen before the
      * transaction (connection untouched).
-     * That the rows really come back on SQLite is checked in
-     * storage/OrderTransactionIntegrationTest.
      */
     @Nested
     @Feature("Data consistency")
@@ -996,8 +991,6 @@ class WarehouseServiceTest {
     /**
      * KAN-96 receive purchase order into one bin. Here: which DAO calls the service
      * makes, in which order, and that nothing is written on an error.
-     * That the rows really change (or come back) on SQLite is checked in
-     * storage/ReceivePurchaseOrderIntegrationTest.
      */
     @Nested
     @Feature("Purchase order")
