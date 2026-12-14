@@ -11,6 +11,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 public class SalesOrderDao implements Repository<SalesOrder,Integer>{
 
@@ -55,7 +56,7 @@ public class SalesOrderDao implements Repository<SalesOrder,Integer>{
     }
 
     @Override
-    public SalesOrder findById(Integer integer) throws SQLException {
+    public Optional<SalesOrder> findById(Integer integer) throws SQLException {
         try(PreparedStatement ps = connection.prepareStatement("SELECT  * FROM salesOrders WHERE salesOrderId = ?"))
         {
             ps.setInt(1,integer);
@@ -88,11 +89,11 @@ public class SalesOrderDao implements Repository<SalesOrder,Integer>{
                         }
                     }
 
-                    return new SalesOrder(integer,customer,date, OrderStatus.valueOf(orderStatus),salesOrderLineItems);
+                    return Optional.of(new SalesOrder(integer,customer,date, OrderStatus.valueOf(orderStatus),salesOrderLineItems));
                 }
             }
         }
-        throw new IllegalArgumentException("No sales order found with ID: "+ integer + ".");
+        return Optional.empty();
     }
 
     @Override

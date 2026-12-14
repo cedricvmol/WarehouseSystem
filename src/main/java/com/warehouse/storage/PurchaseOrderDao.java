@@ -8,6 +8,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 public class PurchaseOrderDao implements Repository<PurchaseOrder,Integer>{
 
@@ -55,7 +56,7 @@ public class PurchaseOrderDao implements Repository<PurchaseOrder,Integer>{
     }
 
     @Override
-    public PurchaseOrder findById(Integer integer) throws SQLException {
+    public Optional<PurchaseOrder> findById(Integer integer) throws SQLException {
         try(PreparedStatement ps = connection.prepareStatement("SELECT * FROM purchaseOrders WHERE purchaseOrderId = ?"))
         {
             ps.setInt(1,integer);
@@ -82,11 +83,11 @@ public class PurchaseOrderDao implements Repository<PurchaseOrder,Integer>{
                             }
                         }
                     }
-                    return new PurchaseOrder(integer,supplier,date, OrderStatus.valueOf(orderStatus),purchaseOrderLineItems);
+                    return Optional.of(new PurchaseOrder(integer,supplier,date, OrderStatus.valueOf(orderStatus),purchaseOrderLineItems));
                 }
             }
         }
-        throw new IllegalArgumentException("No purchase order found with ID: " + integer + ".");
+        return Optional.empty();
     }
 
     @Override

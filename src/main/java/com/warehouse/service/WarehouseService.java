@@ -162,7 +162,7 @@ public class WarehouseService {
 
 
     public void cancelPurchaseOrder(int purchaseOrderId) throws SQLException {
-        PurchaseOrder purchaseOrder = purchaseOrderDao.findById(purchaseOrderId);
+        PurchaseOrder purchaseOrder = purchaseOrderDao.findById(purchaseOrderId).orElseThrow(() -> new IllegalArgumentException("No purchase order found with ID: " + purchaseOrderId + "."));
         purchaseOrder.cancel();
 
         connection.setAutoCommit(false);
@@ -178,7 +178,7 @@ public class WarehouseService {
     }
 
     public void cancelSalesOrder(int salesOrderId) throws SQLException {
-        SalesOrder salesOrder = salesOrderDao.findById(salesOrderId);
+        SalesOrder salesOrder = salesOrderDao.findById(salesOrderId).orElseThrow(() -> new IllegalArgumentException("No sales order found with ID: "+ salesOrderId + "."));
         salesOrder.cancel();
 
         connection.setAutoCommit(false);
@@ -279,7 +279,7 @@ public class WarehouseService {
     public void receivePurchaseOrder(int orderId, int binId) throws SQLException{
 
         Bin binTo = binDao.findById(binId).orElseThrow(()-> new IllegalArgumentException("No bin found with id: " + binId + "."));
-        PurchaseOrder order = purchaseOrderDao.findById(orderId);
+        PurchaseOrder order = purchaseOrderDao.findById(orderId).orElseThrow(() -> new IllegalArgumentException("No purchase order found with ID: " + orderId + "."));
         order.complete();
 
         connection.setAutoCommit(false);
