@@ -8,8 +8,9 @@
 
 ## Doel
 
-- Elke merge draait automatisch door een pipeline met unit- en
-  integratietests (incl. UI-tests met gemockte service).
+- **Alleen unit-tests** (domain + service met mocks), plus korte manuele
+  scenario's in de CLI. Geen integratie- of UI-tests meer (zie Beslist
+  2026-12-14).
 - End-to-end testen gebeurt **manueel** aan de hand van korte
   testscenario's per iteratie, zolang de app een CLI is.
   Komt er een web-UI, dan worden E2E-tests geautomatiseerd met Playwright.
@@ -35,8 +36,8 @@ De app is gelaagd: `domain` → `service` (`WarehouseService`) → `storage`
 
 | Laag | Wat wordt getest | Database | Tool | Draait |
 |---|---|---|---|---|
-| **Unit** | Domeinregels (statussen, validatie, berekeningen), service-logica met mocks, CLI-bedrading met gemockte service (invoer, menu-routering, meldingen) | Geen | JUnit 5 + Mockito | Elke build |
-| **Integratie** | DAO's en services samen met een echte database | Eigen SQLite-bestand per test | JUnit 5 + SQL-asserts | Elke build |
+| **Unit** | Domeinregels (statussen, validatie, berekeningen), service-logica met mocks | Geen | JUnit 5 + Mockito | Elke build |
+| ~~**Integratie** / UI met mock~~ | *Vervallen 2026-12-14* — DB-gedrag (SQL, transacties) wordt manueel nagekeken in de scenario's | – | – | – |
 | **E2E (manueel)** | Volledige app via de CLI, als gebruiker: testscenario's en exploratief testen in één ronde op het einde van de iteratie | `warehouse.db` met seed, te openen in DBeaver | Testscenario's in `docs/iteration-N-plan.md` | Einde iteratie |
 | **E2E (automatisch)** | *Uitgesteld* — pas bij een web-UI | Eigen test-DB per scenario | Playwright for Java | Elke merge |
 
@@ -51,6 +52,10 @@ de top wordt pas geautomatiseerd als er een web-UI is).
 - Locatie: `src/test/java/com/warehouse/domain/`, later `.../service/`.
 
 ### Integratie
+
+> **Vervallen op 2026-12-14** — de integratietests (`storage/`) en de
+> fixture `TestDatabase` zijn verwijderd. Onderstaande blijft als referentie
+> voor een volgend project met een echte UI/API.
 
 Zelfde concept als pytest met fixtures:
 
@@ -77,10 +82,8 @@ iteratie (zie Testscenario's), afgeleid van de Given/When/Then van de
 stories en gecontroleerd met SQL op `warehouse.db`.
 
 Waarom geen automatische CLI-E2E (app als proces, stdin/stdout, SQL)? Dat
-zou exact hetzelfde doen als de manuele run. De automatische UI-tests
-dekken de CLI-bedrading al (met gemockte service), de onderste lagen
-vangen de meeste regressies op; manueel blijft wat end-to-end waarde
-heeft.
+zou exact hetzelfde doen als de manuele run. De unit-tests vangen de
+meeste regressies op; manueel blijft wat end-to-end waarde heeft.
 
 **Komt er een web-UI:** dan worden E2E-tests geautomatiseerd met
 **Playwright for Java**, tegen een eigen test-DB per scenario
@@ -98,14 +101,15 @@ stories komen.
   je in de CLI typt en hoe je het in DBeaver nakijkt, bepaalt de tester.
 - Ruwweg **één scenario per acceptatiecriterium** dat de gebruiker ziet;
   verwante AC mogen samen in één scenario. Grenswaarden en regels die via de
-  CLI onbereikbaar zijn, blijven alleen automatisch (unit/integratie).
+  CLI onbereikbaar zijn, blijven alleen automatisch (unit). Tickets waarvan
+  de kern SQL of een transactie is (bv. rollback), krijgen een scenario met
+  SQL-controle: unit-tests met mocks kunnen dat niet bewijzen.
 - Tabel: `# | Scenario | Story | Resultaat`, nummering `S<iteratie>-NN`.
   Resultaat: ☐ (nog niet), ✅ (ok), ❌ (fout → bugdraft, met de KAN-key van
   de bug erbij).
 - /qa schrijft de scenario's als deel van het testplan per ticket. De
   student voert ze **pas op het einde van de iteratie** uit, alle samen in
-  één testronde. Per ticket zijn de automatische tests (unit, integratie,
-  UI met mock) het vangnet. Gevolg dat we aanvaarden: een fout die alleen
+  één testronde. Per ticket zijn de unit-tests het vangnet. Gevolg dat we aanvaarden: een fout die alleen
   in de echte CLI zichtbaar is, wordt pas op het einde gevonden.
 - Uitvoeren tegen `warehouse.db` met de data die er al in zit, plus de seed
   `src/test/resources/manual-test-data.sql` (basisdata, `INSERT OR IGNORE`,
@@ -145,8 +149,7 @@ Nooit: tests tegen de echte `warehouse.db` in de projectroot.
 Bij elke merge (GitHub Actions):
 
 1. Build + unit-tests
-2. Integratietests
-3. Allure- en JaCoCo-rapport publiceren
+2. Allure- en JaCoCo-rapport publiceren
 
 Bij een web-UI komt er een stap bij: E2E-tests met Playwright (na de
 integratietests).
@@ -271,3 +274,14 @@ Voorstel: pas een agent maken wanneer een laag bestaat en herhaalwerk heeft.
   AC een eigen manuele case" en "per ticket uitvoeren". De scenario's
   worden alle samen uitgevoerd op het einde van de iteratie. Start bij
   iteratie 3.
+- 2026-12-14 — **Alleen nog unit-tests** (domain + service met Mockito) en
+  de manuele scenario's per iteratie. Integratietests (`storage/`, incl.
+  `TestDatabase`) en UI-tests met gemockte service zijn **verwijderd**; er
+  komen geen nieuwe bij. Per ticket: korte lijst unit-tests → schrijven →
+  draaien → committen, zonder coverage-matrix of Jira-comment. Wat alleen de
+  database kan bewijzen (SQL, transacties/rollback) gaat in een scenario met
+  SQL-controle. Reden: dit project dient om te leren programmeren; voor een
+  CLI-app leveren integratie- en UI-tests te weinig op voor het onderhoud.
+  Bij een volgend project met echte UI/API worden integratie-, API- en
+  E2E-tests wél belangrijk. Vervangt de doelen "pipeline met
+  integratietests" en "UI-tests blijven automatisch" (2026-11-02).

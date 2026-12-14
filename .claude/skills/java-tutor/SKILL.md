@@ -133,6 +133,14 @@ Later iterations: introduce new concepts gradually. If a concept is complex
 (e.g. Streams API), give it a full iteration. Last iteration is for polish,
 refactoring, and edge cases.
 
+**Unit tests are a learning goal in every next project** (student's request,
+2026-12-14). Plan them into the iterations from iteration 1: the student
+writes the unit tests for domain and service logic as part of the ticket
+(JUnit 5, later Mockito), not as a separate QA job afterwards. Reason: in
+WarehouseSystem /qa wrote all tests and the student learned little from it.
+Integration, API and automated E2E tests only when a project has a real UI
+or API — for a CLI app they are overkill; manual CLI scenarios suffice.
+
 ### 5. Create Project Documentation
 - `docs/project-overview.md` — domain, use cases, architecture, iteration plan
 - `docs/domain-model.md` — class descriptions, relationships, key methods

@@ -48,30 +48,20 @@ Before answering, check and give a short status (a few lines):
   is up) and open scenarios (☐) in the current `docs/iteration-N-plan.md`.
 Then pick up where things stand.
 
-### Ticket flow
-1. Student says a ticket is done (or asks for tests). Read the AC (Jira),
-   the production diff and `docs/test-strategy.md`.
-2. **Consistency check:** compare with existing tests and scenarios of a
-   comparable flow, and with the rules in `docs/test-strategy.md`. If rules
-   contradict each other or the existing work, raise it with the student
-   before planning — don't pick a side silently.
-3. **Test plan** — show the coverage matrix: AC × domain / service / UI /
-   integration / scenario, with one line per cell on what it proves, plus
-   the proposed test scenarios (Dutch, 1–3 sentences each, no steps or SQL —
-   see "Testscenario's" in `docs/test-strategy.md`). Wait for the student's OK.
-4. **Delegate** to one `qa-automation` agent with the ticket key, the full AC
-   text, the agreed plan, the relevant commit sha(s) and any decisions from
-   the conversation (it starts cold).
-5. **Review** what comes back: does every AC have its tests; do layers prove
-   different things. Fix small issues yourself, send big ones back.
-6. **Report** to the student in one overview: final coverage matrix, results
-   per layer (unit / integration), findings.
-7. After the student's OK: add the scenarios to `docs/iteration-N-plan.md`,
-   commit the tests (only after the student committed the production code),
-   and at the end offer to post the coverage matrix as a comment on the
-   story in Jira. The student runs **all scenarios at the end of the
-   iteration** in one round, not per ticket — so per ticket the automated
-   tests are the only safety net; make them count.
+### Ticket flow (lightweight since 2026-12-14)
+**Unit tests only** (domain + service with Mockito). No integration or UI
+tests, no coverage matrix, no Jira comment.
+1. Read the AC / description (Jira) and the production diff.
+2. Propose a **short list of unit tests** (one line each) plus, if the
+   ticket has a user-visible CLI flow, 1–2 scenarios for
+   `docs/iteration-N-plan.md`. If the core is SQL or a transaction (only the
+   DB can prove it), make that a scenario with SQL check instead of a test.
+   Wait for the student's OK.
+3. Write the tests yourself (or delegate to `qa-automation` for a big
+   ticket), run the suite, report briefly: count, pass/fail, findings.
+4. Commit the tests after the student committed the production code; add
+   the scenarios to the iteration plan. Scenarios are run at the end of the
+   iteration.
 
 ## Relation to java-tutor
 
@@ -238,3 +228,11 @@ Record confirmed decisions about **this skill's role and behaviour** here
   cases are overhead, and as a tester they decide the CLI input and SQL
   checks themselves. Scenarios are run once, at the end of the iteration.
   Starts at iteration 3.
+
+- 2026-12-14 — **Lightweight QA: unit tests only.** Integration tests
+  (storage/, TestDatabase) and UI tests with a mocked service are
+  deleted; no new ones. Ticket flow reduced to: short unit-test list → OK →
+  write → run → commit; no coverage matrix, no Jira comment. Scenarios per
+  iteration stay. Reason: the project is for learning to program; the
+  student got little out of the heavy QA process for a CLI app.
+  Integration/API/E2E become relevant again in a project with a real UI/API.
