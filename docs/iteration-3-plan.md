@@ -47,10 +47,25 @@ Given/When/Then acceptance criteria, Taak for technical work, label
 - [ ] **Duplicate stock row** — `[5] Add stock item` for an existing
   product + bin breaks `PRIMARY KEY(productId, binId)` → generic storage
   message. Decide the behaviour (error or add quantity) in KAN-99 / KAN-98.
-- [ ] **`Optional` inconsistency** — master data DAOs return `Optional` from
+- [x] **`Optional` inconsistency** — master data DAOs return `Optional` from
   `findById` (KAN-103); `PurchaseOrderDao`, `SalesOrderDao` and `Repository`
-  still throw. Not done in KAN-101 (scope: transactions) — now tracked as
-  **KAN-105**, to do after KAN-96.
+  still throw. Done in **KAN-105** (2026-12-14).
+
+## Work in progress – KAN-100 (stand 2026-12-14)
+- Done: `PickingStrategy` interface in `domain`:
+  `Map<Integer,Integer> pick(List<StockItem> stockItems, int quantityNeeded)`
+  — returns binId → quantity to take.
+- Agreed: the **service** fetches the stock (`stockItemDao.findByProduct`) and
+  checks there is enough in total *before* calling the strategy; the strategy
+  may assume there is enough and only chooses.
+- Started: `LargestQuantityFirstStrategy` — empty `pick` (returns `Map.of()`).
+- Algorithm: sort largest first (`Comparator.comparing(...).reversed()`),
+  loop: take `Math.min(available, stillNeeded)`, put binId → taken in the map,
+  subtract, stop at 0, return the map.
+  Example A=8, B=3, C=20, need 25 → `{C=20, A=5}`, B not visited.
+- **Next step:** the sorting (sorted list of `stockItems`, largest first).
+- After that: `SmallestQuantityFirstStrategy`, unit tests, then inject via the
+  `WarehouseService` constructor (choice made in `WarehouseApp`).
 
 ## Decisions
 - **One bin per receipt.** The user picks one bin; all line items go there.
