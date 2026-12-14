@@ -87,13 +87,13 @@ class WarehouseUICancelOrderTest {
         @Test
         @DisplayName("Order not OPEN (cancelled/completed): service message shown, no confirmation, menu keeps running")
         void notOpen() throws Exception {
-            doThrow(new IllegalStateException("Order is already canceled or already completed."))
+            doThrow(new IllegalStateException("Order is already CANCELLED."))
                     .when(service).cancelPurchaseOrder(5);
             WarehouseUI ui = uiWithInput("8", "5", "0");
 
             ui.run();
 
-            assertTrue(output().contains("Order is already canceled or already completed."), output());
+            assertTrue(output().contains("Order is already CANCELLED."), output());
             assertFalse(output().contains("#5 cancelled."), output());
         }
 

@@ -994,6 +994,208 @@ class WarehouseServiceTest {
         }
     }
 
+    /**
+     * KAN-96 receive purchase order into one bin. Here: which DAO calls the service
+     * makes, in which order, and that nothing is written on an error.
+     * That the rows really change (or come back) on SQLite is checked in
+     * storage/ReceivePurchaseOrderIntegrationTest.
+     */
+    @Nested
+    @Feature("Purchase order")
+    @Story("Receive purchase order")
+    @Issue("KAN-96")
+    @DisplayName("Receive purchase order (KAN-96)")
+    class ReceivePurchaseOrder {
+
+        private final StockItem gadgetInA1 = new StockItem(gadget, binA1, 5);
+
+        /** Order 5 with widget x 10 and gadget x 3. */
+        private PurchaseOrder orderWithStatus(OrderStatus status) {
+            return new PurchaseOrder(5, supplier, LocalDateTime.now(), status,
+                    List.of(new PurchaseOrderLineItem(widget, 10), new PurchaseOrderLineItem(gadget, 3)));
+        }
+
+        private void givenBinAndOrder(PurchaseOrder order) throws Exception {
+            when(binDao.findById(1)).thenReturn(Optional.of(binA1));
+            when(purchaseOrderDao.findById(5)).thenReturn(order);
+        }
+
+        private void assertNoWrites() throws Exception {
+            verify(stockItemDao, never()).insert(any());
+            verify(stockItemDao, never()).update(any());
+            verify(purchaseOrderDao, never()).update(any());
+        }
+
+        private void assertRow(StockItem row, Product expectedProduct, int expectedQuantity) {
+            assertAll(
+                    () -> assertSame(expectedProduct, row.getProduct()),
+                    () -> assertEquals(1, row.getBin().getBinId()),
+                    () -> assertEquals(expectedQuantity, row.getQuantity())
+            );
+        }
+
+        @Test
+        @Severity(SeverityLevel.CRITICAL)
+        @DisplayName("AC1 - every line written to the bin, then order stored as COMPLETED, then commit; auto-commit restored")
+        void everyLineWrittenThenOrderCompleted() throws Exception {
+            PurchaseOrder order = orderWithStatus(OrderStatus.OPEN);
+            givenBinAndOrder(order);
+            when(stockItemDao.findByProductAndBin(1, 1)).thenReturn(Optional.empty());
+            when(stockItemDao.findByProductAndBin(2, 1)).thenReturn(Optional.of(gadgetInA1));
+
+            service.receivePurchaseOrder(5, 1);
+
+            ArgumentCaptor<PurchaseOrder> stored = ArgumentCaptor.forClass(PurchaseOrder.class);
+            InOrder inOrder = inOrder(connection, stockItemDao, purchaseOrderDao);
+            inOrder.verify(connection).setAutoCommit(false);
+            inOrder.verify(stockItemDao).insert(any());
+            inOrder.verify(stockItemDao).update(any());
+            inOrder.verify(purchaseOrderDao).update(stored.capture());
+            inOrder.verify(connection).commit();
+            inOrder.verify(connection).setAutoCommit(true);
+            verify(connection, never()).rollback();
+            assertAll(
+                    () -> assertSame(order, stored.getValue()),
+                    () -> assertEquals(OrderStatus.COMPLETED, stored.getValue().getOrderStatus())
+            );
+        }
+
+        @Test
+        @Severity(SeverityLevel.CRITICAL)
+        @DisplayName("AC2 - bin already holds gadget (5), order has gadget x 10: row updated to 15, no insert")
+        void existingRowUpdatedWithSum() throws Exception {
+            givenBinAndOrder(new PurchaseOrder(5, supplier, LocalDateTime.now(), OrderStatus.OPEN,
+                    List.of(new PurchaseOrderLineItem(gadget, 10))));
+            when(stockItemDao.findByProductAndBin(2, 1)).thenReturn(Optional.of(gadgetInA1));
+
+            service.receivePurchaseOrder(5, 1);
+
+            ArgumentCaptor<StockItem> updated = ArgumentCaptor.forClass(StockItem.class);
+            verify(stockItemDao).update(updated.capture());
+            verify(stockItemDao, never()).insert(any());
+            assertRow(updated.getValue(), gadget, 15);
+        }
+
+        @Test
+        @Severity(SeverityLevel.CRITICAL)
+        @DisplayName("AC3 - bin does not hold widget, order has widget x 10: row inserted with 10, no update")
+        void missingRowInserted() throws Exception {
+            givenBinAndOrder(new PurchaseOrder(5, supplier, LocalDateTime.now(), OrderStatus.OPEN,
+                    List.of(new PurchaseOrderLineItem(widget, 10))));
+            when(stockItemDao.findByProductAndBin(1, 1)).thenReturn(Optional.empty());
+
+            service.receivePurchaseOrder(5, 1);
+
+            ArgumentCaptor<StockItem> inserted = ArgumentCaptor.forClass(StockItem.class);
+            verify(stockItemDao).insert(inserted.capture());
+            verify(stockItemDao, never()).update(any());
+            assertRow(inserted.getValue(), widget, 10);
+        }
+
+        @ParameterizedTest(name = "{0} order")
+        @EnumSource(value = OrderStatus.class, names = {"CANCELLED", "COMPLETED"})
+        @DisplayName("AC4 - order not OPEN: IllegalStateException, nothing written, connection untouched")
+        void nonOpenOrderRejected(OrderStatus status) throws Exception {
+            PurchaseOrder order = orderWithStatus(status);
+            givenBinAndOrder(order);
+
+            assertThrows(IllegalStateException.class, () -> service.receivePurchaseOrder(5, 1));
+
+            assertNoWrites();
+            verifyNoInteractions(connection);
+            assertEquals(status, order.getOrderStatus());
+        }
+
+        @Test
+        @DisplayName("AC5 - unknown order: IllegalArgumentException, nothing written, connection untouched")
+        void unknownOrderRejected() throws Exception {
+            when(binDao.findById(1)).thenReturn(Optional.of(binA1));
+            when(purchaseOrderDao.findById(99)).thenThrow(notFound("purchase order"));
+
+            assertThrows(IllegalArgumentException.class, () -> service.receivePurchaseOrder(99, 1));
+
+            assertNoWrites();
+            verifyNoInteractions(connection);
+        }
+
+        @Test
+        @DisplayName("AC6 - unknown bin: IllegalArgumentException, order not read or written, no stock calls")
+        void unknownBinRejected() throws Exception {
+            when(binDao.findById(99)).thenReturn(Optional.empty());
+
+            IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class,
+                    () -> service.receivePurchaseOrder(5, 99));
+
+            assertEquals("No bin found with id: 99.", thrown.getMessage());
+            verifyNoInteractions(purchaseOrderDao, stockItemDao, connection);
+        }
+
+        @Test
+        @Severity(SeverityLevel.CRITICAL)
+        @DisplayName("AC7 - 2nd stock write throws SQLException: rollback, order not stored, no commit, same exception, auto-commit on")
+        void sqlExceptionOnSecondLineRollsBack() throws Exception {
+            givenBinAndOrder(orderWithStatus(OrderStatus.OPEN));
+            when(stockItemDao.findByProductAndBin(anyInt(), anyInt())).thenReturn(Optional.empty());
+            SQLException failure = new SQLException("stock write failed");
+            doNothing().doThrow(failure).when(stockItemDao).insert(any()); // widget ok, gadget fails
+
+            SQLException thrown = assertThrows(SQLException.class, () -> service.receivePurchaseOrder(5, 1));
+
+            assertSame(failure, thrown);
+            InOrder inOrder = inOrder(connection, stockItemDao);
+            inOrder.verify(connection).setAutoCommit(false);
+            inOrder.verify(stockItemDao, times(2)).insert(any());
+            inOrder.verify(connection).rollback();
+            inOrder.verify(connection).setAutoCommit(true);
+            verify(connection, never()).commit();
+            verify(purchaseOrderDao, never()).update(any());
+        }
+
+        @Test
+        @DisplayName("AC7 - storing the order (last step) throws RuntimeException: rollback after the stock writes, no commit")
+        void runtimeExceptionOnOrderUpdateRollsBack() throws Exception {
+            givenBinAndOrder(orderWithStatus(OrderStatus.OPEN));
+            when(stockItemDao.findByProductAndBin(anyInt(), anyInt())).thenReturn(Optional.empty());
+            IllegalStateException failure = new IllegalStateException("order write failed");
+            doThrow(failure).when(purchaseOrderDao).update(any());
+
+            IllegalStateException thrown = assertThrows(IllegalStateException.class,
+                    () -> service.receivePurchaseOrder(5, 1));
+
+            assertSame(failure, thrown);
+            InOrder inOrder = inOrder(connection, stockItemDao, purchaseOrderDao);
+            inOrder.verify(connection).setAutoCommit(false);
+            inOrder.verify(stockItemDao, times(2)).insert(any());
+            inOrder.verify(purchaseOrderDao).update(any());
+            inOrder.verify(connection).rollback();
+            inOrder.verify(connection).setAutoCommit(true);
+            verify(connection, never()).commit();
+        }
+
+        /**
+         * The domain accepts two line items for the same product (the DB schema does not:
+         * PK productId+purchaseOrderId), so this can only be shown with mocks: the service
+         * looks the row up again per line, so the 2nd line sees the row the 1st inserted.
+         */
+        @Test
+        @DisplayName("Edge - two lines for widget (10 + 4): 1st inserts 10, 2nd updates the same row to 14")
+        void twoLinesSameProductSummed() throws Exception {
+            givenBinAndOrder(new PurchaseOrder(5, supplier, LocalDateTime.now(), OrderStatus.OPEN,
+                    List.of(new PurchaseOrderLineItem(widget, 10), new PurchaseOrderLineItem(widget, 4))));
+            when(stockItemDao.findByProductAndBin(1, 1))
+                    .thenReturn(Optional.empty(), Optional.of(new StockItem(widget, binA1, 10)));
+
+            service.receivePurchaseOrder(5, 1);
+
+            ArgumentCaptor<StockItem> inserted = ArgumentCaptor.forClass(StockItem.class);
+            ArgumentCaptor<StockItem> updated = ArgumentCaptor.forClass(StockItem.class);
+            verify(stockItemDao).insert(inserted.capture());
+            verify(stockItemDao).update(updated.capture());
+            assertRow(inserted.getValue(), widget, 10);
+            assertRow(updated.getValue(), widget, 14);
+        }
+    }
+
     @Nested
     @Feature("Sales order")
     @DisplayName("Sales orders")

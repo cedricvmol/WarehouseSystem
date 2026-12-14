@@ -96,6 +96,37 @@ class PurchaseOrderTest {
         }
     }
 
+    @Nested
+    @Issue("KAN-96")
+    @DisplayName("Complete (KAN-96)")
+    class Complete {
+
+        @Test
+        @Story("Receive purchase order")
+        @Severity(SeverityLevel.CRITICAL)
+        @DisplayName("AC1 - OPEN order can be completed")
+        void openOrderCanBeCompleted() {
+            PurchaseOrder order = orderWithStatus(OrderStatus.OPEN);
+
+            order.complete();
+
+            assertEquals(OrderStatus.COMPLETED, order.getOrderStatus());
+        }
+
+        @ParameterizedTest(name = "{0} order cannot be completed")
+        @EnumSource(value = OrderStatus.class, names = {"CANCELLED", "COMPLETED"})
+        @Story("Receive purchase order")
+        @Severity(SeverityLevel.CRITICAL)
+        @DisplayName("AC4 - Non-OPEN order cannot be completed, status unchanged")
+        void nonOpenOrderCannotBeCompleted(OrderStatus status) {
+            PurchaseOrder order = orderWithStatus(status);
+
+            IllegalStateException thrown = assertThrows(IllegalStateException.class, order::complete);
+            assertEquals("Order is already " + status + ".", thrown.getMessage());
+            assertEquals(status, order.getOrderStatus(), "status must not change after a rejected complete");
+        }
+    }
+
     // ---- Specification tests: written before the fix, enable when working on the ticket ----
 
     @Nested
