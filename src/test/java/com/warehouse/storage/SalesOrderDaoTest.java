@@ -102,7 +102,7 @@ class SalesOrderDaoTest {
     void findByIdRoundTrip() throws Exception {
         int id = insertOrder();
 
-        SalesOrder found = salesOrderDao.findById(id);
+        SalesOrder found = salesOrderDao.findById(id).orElseThrow();
 
         assertEquals(id, found.getSalesOrderId());
         assertEquals(customer.getCustomerId(), found.getCustomer().getCustomerId());
@@ -111,10 +111,16 @@ class SalesOrderDaoTest {
     }
 
     @Test
+    @DisplayName("findById with an unknown id returns an empty Optional (KAN-105)")
+    void findByIdUnknown() throws Exception {
+        assertTrue(salesOrderDao.findById(99).isEmpty());
+    }
+
+    @Test
     @DisplayName("update after cancel stores status CANCELLED and keeps the line items")
     void updateCancelled() throws Exception {
         int id = insertOrder();
-        SalesOrder order = salesOrderDao.findById(id);
+        SalesOrder order = salesOrderDao.findById(id).orElseThrow();
 
         order.cancel();
         salesOrderDao.update(order);

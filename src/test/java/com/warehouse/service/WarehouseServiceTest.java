@@ -80,10 +80,6 @@ class WarehouseServiceTest {
                 stockItemDao, purchaseOrderDao, salesOrderDao);
     }
 
-    private static IllegalArgumentException notFound(String what) {
-        return new IllegalArgumentException("No " + what + " found.");
-    }
-
     @Nested
     @Feature("Master data")
     @DisplayName("Master data")
@@ -705,12 +701,12 @@ class WarehouseServiceTest {
                     when(productDao.findById(1)).thenReturn(Optional.of(widget));
                     when(customerDao.findById(8)).thenReturn(Optional.of(customer));
                 }
-                case CANCEL_PURCHASE_ORDER -> when(purchaseOrderDao.findById(5)).thenReturn(
+                case CANCEL_PURCHASE_ORDER -> when(purchaseOrderDao.findById(5)).thenReturn(Optional.of(
                         new PurchaseOrder(5, supplier, LocalDateTime.now(), OrderStatus.OPEN,
-                                List.of(new PurchaseOrderLineItem(widget, 3))));
-                case CANCEL_SALES_ORDER -> when(salesOrderDao.findById(5)).thenReturn(
+                                List.of(new PurchaseOrderLineItem(widget, 3)))));
+                case CANCEL_SALES_ORDER -> when(salesOrderDao.findById(5)).thenReturn(Optional.of(
                         new SalesOrder(5, customer, LocalDateTime.now(), OrderStatus.OPEN,
-                                List.of(new SalesOrderLineItem(widget, 3))));
+                                List.of(new SalesOrderLineItem(widget, 3)))));
             }
         }
 
@@ -855,8 +851,8 @@ class WarehouseServiceTest {
         @Test
         @DisplayName("V - cancel already cancelled purchase order: rejected before the transaction, connection untouched")
         void cancelCancelledPurchaseOrder() throws Exception {
-            when(purchaseOrderDao.findById(5)).thenReturn(new PurchaseOrder(5, supplier, LocalDateTime.now(),
-                    OrderStatus.CANCELLED, List.of(new PurchaseOrderLineItem(widget, 3))));
+            when(purchaseOrderDao.findById(5)).thenReturn(Optional.of(new PurchaseOrder(5, supplier, LocalDateTime.now(),
+                    OrderStatus.CANCELLED, List.of(new PurchaseOrderLineItem(widget, 3)))));
 
             assertThrows(IllegalStateException.class, () -> service.cancelPurchaseOrder(5));
             verifyNoInteractions(connection);
@@ -865,17 +861,18 @@ class WarehouseServiceTest {
         @Test
         @DisplayName("V - cancel unknown purchase order: rejected before the transaction, connection untouched")
         void cancelUnknownPurchaseOrder() throws Exception {
-            when(purchaseOrderDao.findById(99)).thenThrow(notFound("purchase order"));
+            when(purchaseOrderDao.findById(99)).thenReturn(Optional.empty());
 
-            assertThrows(IllegalArgumentException.class, () -> service.cancelPurchaseOrder(99));
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> service.cancelPurchaseOrder(99));
+            assertEquals("No purchase order found with ID: 99.", e.getMessage());
             verifyNoInteractions(connection);
         }
 
         @Test
         @DisplayName("V - cancel already cancelled sales order: rejected before the transaction, connection untouched")
         void cancelCancelledSalesOrder() throws Exception {
-            when(salesOrderDao.findById(5)).thenReturn(new SalesOrder(5, customer, LocalDateTime.now(),
-                    OrderStatus.CANCELLED, List.of(new SalesOrderLineItem(widget, 3))));
+            when(salesOrderDao.findById(5)).thenReturn(Optional.of(new SalesOrder(5, customer, LocalDateTime.now(),
+                    OrderStatus.CANCELLED, List.of(new SalesOrderLineItem(widget, 3)))));
 
             assertThrows(IllegalStateException.class, () -> service.cancelSalesOrder(5));
             verifyNoInteractions(connection);
@@ -884,9 +881,10 @@ class WarehouseServiceTest {
         @Test
         @DisplayName("V - cancel unknown sales order: rejected before the transaction, connection untouched")
         void cancelUnknownSalesOrder() throws Exception {
-            when(salesOrderDao.findById(99)).thenThrow(notFound("sales order"));
+            when(salesOrderDao.findById(99)).thenReturn(Optional.empty());
 
-            assertThrows(IllegalArgumentException.class, () -> service.cancelSalesOrder(99));
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> service.cancelSalesOrder(99));
+            assertEquals("No sales order found with ID: 99.", e.getMessage());
             verifyNoInteractions(connection);
         }
     }
@@ -965,7 +963,7 @@ class WarehouseServiceTest {
         @DisplayName("Cancel OPEN order stores it as CANCELLED")
         void cancelOpenOrder() throws Exception {
             PurchaseOrder order = orderWithStatus(OrderStatus.OPEN);
-            when(purchaseOrderDao.findById(5)).thenReturn(order);
+            when(purchaseOrderDao.findById(5)).thenReturn(Optional.of(order));
 
             service.cancelPurchaseOrder(5);
 
@@ -977,7 +975,7 @@ class WarehouseServiceTest {
         @Story("Cancel purchase order")
         @DisplayName("Cancel already cancelled order is rejected and nothing is updated")
         void cancelCancelledOrder() throws Exception {
-            when(purchaseOrderDao.findById(5)).thenReturn(orderWithStatus(OrderStatus.CANCELLED));
+            when(purchaseOrderDao.findById(5)).thenReturn(Optional.of(orderWithStatus(OrderStatus.CANCELLED)));
 
             assertThrows(IllegalStateException.class, () -> service.cancelPurchaseOrder(5));
             verify(purchaseOrderDao, never()).update(any());
@@ -987,9 +985,10 @@ class WarehouseServiceTest {
         @Story("Cancel purchase order")
         @DisplayName("Cancel unknown order is rejected and nothing is updated")
         void cancelUnknownOrder() throws Exception {
-            when(purchaseOrderDao.findById(99)).thenThrow(notFound("purchase order"));
+            when(purchaseOrderDao.findById(99)).thenReturn(Optional.empty());
 
-            assertThrows(IllegalArgumentException.class, () -> service.cancelPurchaseOrder(99));
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> service.cancelPurchaseOrder(99));
+            assertEquals("No purchase order found with ID: 99.", e.getMessage());
             verify(purchaseOrderDao, never()).update(any());
         }
     }
@@ -1017,7 +1016,7 @@ class WarehouseServiceTest {
 
         private void givenBinAndOrder(PurchaseOrder order) throws Exception {
             when(binDao.findById(1)).thenReturn(Optional.of(binA1));
-            when(purchaseOrderDao.findById(5)).thenReturn(order);
+            when(purchaseOrderDao.findById(5)).thenReturn(Optional.of(order));
         }
 
         private void assertNoWrites() throws Exception {
@@ -1110,9 +1109,10 @@ class WarehouseServiceTest {
         @DisplayName("AC5 - unknown order: IllegalArgumentException, nothing written, connection untouched")
         void unknownOrderRejected() throws Exception {
             when(binDao.findById(1)).thenReturn(Optional.of(binA1));
-            when(purchaseOrderDao.findById(99)).thenThrow(notFound("purchase order"));
+            when(purchaseOrderDao.findById(99)).thenReturn(Optional.empty());
 
-            assertThrows(IllegalArgumentException.class, () -> service.receivePurchaseOrder(99, 1));
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> service.receivePurchaseOrder(99, 1));
+            assertEquals("No purchase order found with ID: 99.", e.getMessage());
 
             assertNoWrites();
             verifyNoInteractions(connection);
@@ -1270,7 +1270,7 @@ class WarehouseServiceTest {
         @DisplayName("Cancel OPEN order stores it as CANCELLED")
         void cancelOpenOrder() throws Exception {
             SalesOrder order = orderWithStatus(OrderStatus.OPEN);
-            when(salesOrderDao.findById(5)).thenReturn(order);
+            when(salesOrderDao.findById(5)).thenReturn(Optional.of(order));
 
             service.cancelSalesOrder(5);
 
@@ -1282,7 +1282,7 @@ class WarehouseServiceTest {
         @Story("Cancel sales order")
         @DisplayName("Cancel already cancelled order is rejected and nothing is updated")
         void cancelCancelledOrder() throws Exception {
-            when(salesOrderDao.findById(5)).thenReturn(orderWithStatus(OrderStatus.CANCELLED));
+            when(salesOrderDao.findById(5)).thenReturn(Optional.of(orderWithStatus(OrderStatus.CANCELLED)));
 
             assertThrows(IllegalStateException.class, () -> service.cancelSalesOrder(5));
             verify(salesOrderDao, never()).update(any());
@@ -1292,9 +1292,10 @@ class WarehouseServiceTest {
         @Story("Cancel sales order")
         @DisplayName("Cancel unknown order is rejected and nothing is updated")
         void cancelUnknownOrder() throws Exception {
-            when(salesOrderDao.findById(99)).thenThrow(notFound("sales order"));
+            when(salesOrderDao.findById(99)).thenReturn(Optional.empty());
 
-            assertThrows(IllegalArgumentException.class, () -> service.cancelSalesOrder(99));
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> service.cancelSalesOrder(99));
+            assertEquals("No sales order found with ID: 99.", e.getMessage());
             verify(salesOrderDao, never()).update(any());
         }
     }
