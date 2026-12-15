@@ -51,6 +51,7 @@ public class WarehouseUI {
             System.out.println("  SALES ORDERS");
             System.out.println("  [9]  Create sales order");
             System.out.println("  [10] Cancel sales order");
+            System.out.println("  [18] Ship sales order");
             System.out.println("  ──────────────────────────────────");
             System.out.println("  [0]  Exit");
             System.out.print("\n  Choice: ");
@@ -108,6 +109,10 @@ public class WarehouseUI {
 
                     case "17" : receivePurchaseOrder();
                         break;
+
+                    case "18" : shipSalesOrder();
+                        break;
+
 
                     case "0" : return;
                     default:
@@ -453,6 +458,17 @@ public class WarehouseUI {
 
         warehouseService.receivePurchaseOrder(orderId,binId);
         System.out.println("  ✔ Purchase order #" + orderId + " received in bin " + binId + ".");
+    }
+
+    public void shipSalesOrder() throws SQLException{
+        System.out.println("\n  ── SHIP SALES ORDER ──────────────");
+
+        System.out.print("  Order ID:       ");
+        int orderId = scanner.nextInt();
+        scanner.nextLine();
+
+        warehouseService.shipSalesOrder(orderId);
+        System.out.println("  ✔ Sales order #" + orderId + " shipped.");
 
     }
 

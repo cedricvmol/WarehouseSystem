@@ -5,10 +5,7 @@ import com.warehouse.storage.*;
 
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
+import java.util.*;
 
 public class WarehouseService {
 
@@ -309,6 +306,42 @@ public class WarehouseService {
         }finally {
             connection.setAutoCommit(true);
         }
+    }
 
+    public void shipSalesOrder(int orderId) throws SQLException{
+        SalesOrder order = salesOrderDao.findById(orderId).orElseThrow(() -> new IllegalArgumentException("No sales order found with ID: " + orderId + "."));
+
+        for(SalesOrderLineItem item : order.getSalesOrderLineItems()){
+            int itemStock = checkStockLevel(item.getProduct().getProductId());
+            if(item.getQuantity() > itemStock){
+                throw new IllegalStateException("Not enough stock for " + item.getProduct().getName() + ": requested " + item.getQuantity() + ", available " +itemStock+ "." );
+            }
+        }
+        order.complete();
+
+        connection.setAutoCommit(false);
+        try {
+            for(SalesOrderLineItem item : order.getSalesOrderLineItems()){
+                Map<Integer,Integer> quantityPerBin = pickingStrategy.pick(stockItemDao.findByProduct(item.getProduct().getProductId()),item.getQuantity());
+                for(Map.Entry<Integer,Integer> pair : quantityPerBin.entrySet()){
+                    StockItem stockItem = stockItemDao.findByProductAndBin(item.getProduct().getProductId(),pair.getKey()).orElseThrow();
+                    int restValue = stockItem.getQuantity() - pair.getValue();
+                    if(restValue == 0){
+                        stockItemDao.delete(item.getProduct().getProductId(),pair.getKey());
+                    }else{
+                        StockItem updatedStockItem = new StockItem(item.getProduct(),stockItem.getBin(),restValue);
+                        stockItemDao.update(updatedStockItem);
+                    }
+                }
+            }
+            salesOrderDao.update(order);
+            connection.commit();
+
+        } catch (SQLException | RuntimeException e) {
+            connection.rollback();
+            throw e;
+        }finally {
+            connection.setAutoCommit(true);
+        }
     }
 }
