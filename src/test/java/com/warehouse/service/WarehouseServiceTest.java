@@ -1191,6 +1191,221 @@ class WarehouseServiceTest {
 
     @Nested
     @Feature("Sales order")
+    @Story("Ship sales order")
+    @Issue("KAN-97")
+    @DisplayName("Ship sales order (KAN-97)")
+    class ShipSalesOrder {
+
+        private final Bin binB1 = new Bin(2, "B1");
+        private final Bin binC1 = new Bin(3, "C1");
+
+        /** Widget spread over three bins, as in the AC2 example: A = 8, B = 3, C = 20 (total 31). */
+        private final StockItem widgetInA = new StockItem(widget, binA1, 8);
+        private final StockItem widgetInB = new StockItem(widget, binB1, 3);
+        private final StockItem widgetInC = new StockItem(widget, binC1, 20);
+        private final List<StockItem> widgetRows = List.of(widgetInA, widgetInB, widgetInC);
+
+        /** Gadget only in bin A: 3. */
+        private final StockItem gadgetInA = new StockItem(gadget, binA1, 3);
+        private final List<StockItem> gadgetRows = List.of(gadgetInA);
+
+        private SalesOrder order(OrderStatus status, SalesOrderLineItem... lines) {
+            return new SalesOrder(6, customer, LocalDateTime.now(), status, List.of(lines));
+        }
+
+        private SalesOrder givenOrder(OrderStatus status, SalesOrderLineItem... lines) throws Exception {
+            SalesOrder order = order(status, lines);
+            when(salesOrderDao.findById(6)).thenReturn(Optional.of(order));
+            return order;
+        }
+
+        /** Product exists and its stock rows are these (used by the stock check and by the picking). */
+        private void givenStock(Product product, List<StockItem> rows) throws Exception {
+            when(productDao.findById(product.getProductId())).thenReturn(Optional.of(product));
+            when(stockItemDao.findByProduct(product.getProductId())).thenReturn(rows);
+        }
+
+        /** The strategy picks these bins (binId -> quantity) and the service finds each picked row. */
+        private void givenPick(List<StockItem> rows, int quantity, Map<Integer, Integer> picked) throws Exception {
+            when(pickingStrategy.pick(rows, quantity)).thenReturn(picked);
+            for (Integer binId : picked.keySet()) {
+                StockItem row = rows.stream().filter(r -> r.getBin().getBinId() == binId).findFirst().orElseThrow();
+                when(stockItemDao.findByProductAndBin(row.getProduct().getProductId(), binId)).thenReturn(Optional.of(row));
+            }
+        }
+
+        private void assertNoWrites() throws Exception {
+            verify(stockItemDao, never()).update(any());
+            verify(stockItemDao, never()).delete(anyInt(), anyInt());
+            verify(salesOrderDao, never()).update(any());
+        }
+
+        private void assertRow(StockItem row, Product expectedProduct, int expectedBinId, int expectedQuantity) {
+            assertAll(
+                    () -> assertSame(expectedProduct, row.getProduct()),
+                    () -> assertEquals(expectedBinId, row.getBin().getBinId()),
+                    () -> assertEquals(expectedQuantity, row.getQuantity())
+            );
+        }
+
+        @Test
+        @Severity(SeverityLevel.CRITICAL)
+        @DisplayName("AC1 - widget x 10 + gadget x 3: stock lowered per line, order stored as COMPLETED, then commit; auto-commit restored")
+        void everyLinePickedThenOrderCompleted() throws Exception {
+            SalesOrder order = givenOrder(OrderStatus.OPEN,
+                    new SalesOrderLineItem(widget, 10), new SalesOrderLineItem(gadget, 3));
+            givenStock(widget, widgetRows);
+            givenStock(gadget, gadgetRows);
+            givenPick(widgetRows, 10, Map.of(3, 10));
+            givenPick(gadgetRows, 3, Map.of(1, 3));
+
+            service.shipSalesOrder(6);
+
+            ArgumentCaptor<StockItem> updated = ArgumentCaptor.forClass(StockItem.class);
+            ArgumentCaptor<SalesOrder> stored = ArgumentCaptor.forClass(SalesOrder.class);
+            InOrder inOrder = inOrder(connection, stockItemDao, salesOrderDao);
+            inOrder.verify(connection).setAutoCommit(false);
+            inOrder.verify(stockItemDao).update(updated.capture());
+            inOrder.verify(stockItemDao).delete(2, 1);
+            inOrder.verify(salesOrderDao).update(stored.capture());
+            inOrder.verify(connection).commit();
+            inOrder.verify(connection).setAutoCommit(true);
+            verify(connection, never()).rollback();
+            assertRow(updated.getValue(), widget, 3, 10);
+            assertAll(
+                    () -> assertSame(order, stored.getValue()),
+                    () -> assertEquals(OrderStatus.COMPLETED, stored.getValue().getOrderStatus())
+            );
+        }
+
+        @Test
+        @Severity(SeverityLevel.CRITICAL)
+        @DisplayName("AC2 - widget in A = 8, B = 3, C = 20, order needs 10: strategy gets all rows + 10, only the picked bin C is lowered to 10")
+        void onlyBinsChosenByStrategyAreChanged() throws Exception {
+            givenOrder(OrderStatus.OPEN, new SalesOrderLineItem(widget, 10));
+            givenStock(widget, widgetRows);
+            givenPick(widgetRows, 10, Map.of(3, 10));
+
+            service.shipSalesOrder(6);
+
+            verify(pickingStrategy).pick(widgetRows, 10);
+            ArgumentCaptor<StockItem> updated = ArgumentCaptor.forClass(StockItem.class);
+            verify(stockItemDao).update(updated.capture());       // exactly one row: A and B untouched
+            verify(stockItemDao, never()).delete(anyInt(), anyInt());
+            assertRow(updated.getValue(), widget, 3, 10);
+        }
+
+        @Test
+        @Severity(SeverityLevel.CRITICAL)
+        @DisplayName("AC3 - order needs 22, strategy takes C = 20 and A = 2: row C deleted (0 left), row A updated to 6")
+        void binThatReachesZeroIsDeleted() throws Exception {
+            givenOrder(OrderStatus.OPEN, new SalesOrderLineItem(widget, 22));
+            givenStock(widget, widgetRows);
+            Map<Integer, Integer> picked = new LinkedHashMap<>();
+            picked.put(3, 20);
+            picked.put(1, 2);
+            givenPick(widgetRows, 22, picked);
+
+            service.shipSalesOrder(6);
+
+            verify(stockItemDao).delete(1, 3);
+            ArgumentCaptor<StockItem> updated = ArgumentCaptor.forClass(StockItem.class);
+            verify(stockItemDao).update(updated.capture());
+            assertRow(updated.getValue(), widget, 1, 6);
+        }
+
+        @Test
+        @Severity(SeverityLevel.CRITICAL)
+        @DisplayName("AC4 - 2nd line short (gadget x 5, stock 3): error names the product, nothing written, order stays OPEN, no transaction")
+        void insufficientStockOnAnyLineRejectsWholeOrder() throws Exception {
+            SalesOrder order = givenOrder(OrderStatus.OPEN,
+                    new SalesOrderLineItem(widget, 10), new SalesOrderLineItem(gadget, 5));
+            givenStock(widget, widgetRows);
+            givenStock(gadget, gadgetRows);
+
+            IllegalStateException e = assertThrows(IllegalStateException.class, () -> service.shipSalesOrder(6));
+
+            assertEquals("Not enough stock for Gadget: requested 5, available 3.", e.getMessage());
+            assertNoWrites();
+            verifyNoInteractions(pickingStrategy, connection);
+            assertEquals(OrderStatus.OPEN, order.getOrderStatus());
+        }
+
+        @ParameterizedTest(name = "{0} order")
+        @EnumSource(value = OrderStatus.class, names = {"CANCELLED", "COMPLETED"})
+        @Severity(SeverityLevel.CRITICAL)
+        @DisplayName("AC5 - order not OPEN (enough stock): IllegalStateException, nothing written, no transaction")
+        void nonOpenOrderRejected(OrderStatus status) throws Exception {
+            SalesOrder order = givenOrder(status, new SalesOrderLineItem(widget, 10));
+            givenStock(widget, widgetRows);
+
+            assertThrows(IllegalStateException.class, () -> service.shipSalesOrder(6));
+
+            assertNoWrites();
+            verifyNoInteractions(pickingStrategy, connection);
+            assertEquals(status, order.getOrderStatus());
+        }
+
+        @Test
+        @DisplayName("AC6 - unknown order: IllegalArgumentException with the id, no stock calls, no transaction")
+        void unknownOrderRejected() throws Exception {
+            when(salesOrderDao.findById(99)).thenReturn(Optional.empty());
+
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> service.shipSalesOrder(99));
+
+            assertEquals("No sales order found with ID: 99.", e.getMessage());
+            verifyNoInteractions(stockItemDao, pickingStrategy, connection);
+            verify(salesOrderDao, never()).update(any());
+        }
+
+        @Test
+        @Severity(SeverityLevel.CRITICAL)
+        @DisplayName("AC7 - 2nd stock write throws SQLException: rollback, order not stored, no commit, same exception, auto-commit on")
+        void sqlExceptionOnSecondLineRollsBack() throws Exception {
+            givenOrder(OrderStatus.OPEN, new SalesOrderLineItem(widget, 10), new SalesOrderLineItem(gadget, 2));
+            givenStock(widget, widgetRows);
+            givenStock(gadget, gadgetRows);
+            givenPick(widgetRows, 10, Map.of(3, 10));
+            givenPick(gadgetRows, 2, Map.of(1, 2));
+            SQLException failure = new SQLException("stock write failed");
+            doNothing().doThrow(failure).when(stockItemDao).update(any()); // widget ok, gadget fails
+
+            SQLException thrown = assertThrows(SQLException.class, () -> service.shipSalesOrder(6));
+
+            assertSame(failure, thrown);
+            InOrder inOrder = inOrder(connection, stockItemDao);
+            inOrder.verify(connection).setAutoCommit(false);
+            inOrder.verify(stockItemDao, times(2)).update(any());
+            inOrder.verify(connection).rollback();
+            inOrder.verify(connection).setAutoCommit(true);
+            verify(connection, never()).commit();
+            verify(salesOrderDao, never()).update(any());
+        }
+
+        @Test
+        @DisplayName("AC7 - storing the order (last step) throws RuntimeException: rollback after the stock writes, no commit")
+        void runtimeExceptionOnOrderUpdateRollsBack() throws Exception {
+            givenOrder(OrderStatus.OPEN, new SalesOrderLineItem(widget, 10));
+            givenStock(widget, widgetRows);
+            givenPick(widgetRows, 10, Map.of(3, 10));
+            IllegalStateException failure = new IllegalStateException("order write failed");
+            doThrow(failure).when(salesOrderDao).update(any());
+
+            IllegalStateException thrown = assertThrows(IllegalStateException.class, () -> service.shipSalesOrder(6));
+
+            assertSame(failure, thrown);
+            InOrder inOrder = inOrder(connection, stockItemDao, salesOrderDao);
+            inOrder.verify(connection).setAutoCommit(false);
+            inOrder.verify(stockItemDao).update(any());
+            inOrder.verify(salesOrderDao).update(any());
+            inOrder.verify(connection).rollback();
+            inOrder.verify(connection).setAutoCommit(true);
+            verify(connection, never()).commit();
+        }
+    }
+
+    @Nested
+    @Feature("Sales order")
     @DisplayName("Sales orders")
     class SalesOrders {
 
