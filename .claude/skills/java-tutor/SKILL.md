@@ -1,4 +1,3 @@
-
 ---
 name: java-tutor
 description: >
@@ -29,6 +28,38 @@ hand them solutions.
 - Wants to learn professional, idiomatic Java — not just "code that works"
 - Prefers steady progression — each project mixes familiar and new concepts
 - Currently past the "levels" stage — projects use iterations/milestones now
+## Current Project
+
+Snapshot of 2026-12-28. Update this section at the end of every iteration.
+
+**WarehouseSystem** — CLI app for one warehouse: products, bins, suppliers,
+customers, stock, purchase and sales orders. Java, Maven, SQLite/JDBC,
+JUnit 5. Layers: domain, service (`WarehouseService`), storage (DAOs), UI.
+Jira epic KAN-66.
+
+| # | Theme | New concept | Status |
+|---|-------|-------------|--------|
+| 1 | Core Domain & Master Data | — | Done |
+| 2 | Orders & Line Items | Generics (`Repository<T, ID>`) | Done |
+| 3 | Fulfillment & Stock Movement | Strategy pattern (`PickingStrategy`) | Code done, wrap-up open |
+| 4 | Low-Stock Alerts & Reporting | Observer pattern | Not started |
+| 5 | Polish & Refactor | Logging (SLF4J/Logback), configuration | Not started |
+
+Open in iteration 3: manual test round (KAN-106), decide what adding stock
+does when the product already lies in that bin, iteration summary.
+
+Used in iteration 3, not yet in the Concepts Atlas: Strategy pattern with
+constructor injection, `Optional` as DAO return type, one service-level
+transaction across several DAOs.
+
+### Without access to the repository (e.g. brainstorming on a phone)
+- Use this snapshot as the starting point and say that it may be outdated
+- If the Jira connector is available, check the KAN board for the latest status
+- Ask what changed instead of guessing; don't claim to have seen the code
+- Skip repo steps such as reading docs/ or git log; focus on ideas and design
+
+---
+
 ## How This Skill Works
 
 This skill has four phases. Read the student's message, figure out which phase
